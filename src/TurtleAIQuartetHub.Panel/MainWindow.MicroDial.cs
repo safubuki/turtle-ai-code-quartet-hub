@@ -183,6 +183,22 @@ public partial class MainWindow
         return new WindowInteropHelper(this).Handle;
     }
 
+    // フォルダ選択などの OS 標準ダイアログの親ウィンドウ。
+    // 極小表示の間、本体は DWMWA_CLOAK で隠れており、本体を親にしたダイアログもクロークを引き継いで
+    // 画面に出ない（見えないまま待ち続け、縮小・標準表示へ戻した瞬間にまとめて現れる）。
+    // そこで円形ダイヤルが表示されている間は、ダイヤルを親にしてダイアログを最前面に出す。
+    private Window GetModalDialogOwner()
+    {
+        if (IsMicroDialActive
+            && _microDialWindow is { IsVisible: true } dial
+            && new WindowInteropHelper(dial).Handle != IntPtr.Zero)
+        {
+            return dial;
+        }
+
+        return this;
+    }
+
     private void EnsureMicroDialActiveForMicroMode(WindowArranger.WindowBounds coreBoundsPx, bool deferShowForTransition)
     {
         if (!IsMicroMode || !IsLoaded)

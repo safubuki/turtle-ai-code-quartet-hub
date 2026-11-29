@@ -116,6 +116,7 @@ public partial class MainWindow : Window
     private WindowSlot? _overlayShownForSlot;
     private WindowSlot? _pendingSlotInfoClear;
     private StoredPanelSlot? _pendingStoredPanelDeletion;
+    private bool _isStoredFolderDialogOpen;
     private StoredPanelSlot? _selectedOverviewStoredPanel;
     private bool _suppressSlotCardMouseUpAfterPickerDismiss;
     private bool _suppressNextOverviewTileClick;
@@ -3284,6 +3285,13 @@ public partial class MainWindow : Window
     // 空きの控えには新規登録、登録済みの控えはフォルダだけ差し替える（名前と選択アプリは残す）。
     private void SelectStoredPanelFolder(StoredPanelSlot storedPanel)
     {
+        // ダイアログを開いている間も控え一覧は操作できるため、もう一度選ばれても二重には開かない。
+        if (_isStoredFolderDialogOpen)
+        {
+            _statusStore.Message = "フォルダ選択のダイアログがすでに開いています。";
+            return;
+        }
+
         var isChange = storedPanel.HasContent;
 
         // エクスプローラのフォルダ選択ダイアログ。ローカルフォルダのみ選択でき、リモート URI は指定できない。
@@ -3300,7 +3308,24 @@ public partial class MainWindow : Window
             dialog.InitialDirectory = storedPanel.ExplorerWorkspacePath;
         }
 
-        if (dialog.ShowDialog(this) != true)
+        bool? dialogResult;
+        _isStoredFolderDialogOpen = true;
+        try
+        {
+            dialogResult = dialog.ShowDialog(GetModalDialogOwner());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            DiagnosticLog.Write(ex);
+            _statusStore.Message = "フォルダ選択のダイアログを開けませんでした。";
+            return;
+        }
+        finally
+        {
+            _isStoredFolderDialogOpen = false;
+        }
+
+        if (dialogResult != true)
         {
             return;
         }
