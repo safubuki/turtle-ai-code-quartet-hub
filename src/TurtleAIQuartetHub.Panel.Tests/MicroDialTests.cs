@@ -5,7 +5,7 @@ using TurtleAIQuartetHub.Panel.Services;
 
 internal static class MicroDialTests
 {
-    public const int Count = 33;
+    public const int Count = 34;
 
     public static void Run(List<string> failures)
     {
@@ -42,6 +42,7 @@ internal static class MicroDialTests
         TestFocusNameOverlayPlacedBelowMicroDial(failures);
         TestMicroDialTaskbarThumbnailIsOpaqueWithoutGhostOpacity(failures);
         TestMainWindowTaskbarThumbnailShowsDialOnlyWhileMicroDialActive(failures);
+        TestStoredFolderDialogUsesVisibleOwnerInMicroMode(failures);
     }
 
     private static void TestSmartLabelsSkipSharedTokenPrefix(List<string> failures)
@@ -550,6 +551,65 @@ internal static class MicroDialTests
             || !startupCs.Contains("MicroDialWindow.CoreRadiusDip", StringComparison.Ordinal))
         {
             failures.Add("極小モードの終了消散アニメーションが真円オービット・ダイヤル対応になっていません。");
+        }
+    }
+
+    // 極小表示では本体が DWMWA_CLOAK で隠れており、本体を親にしたダイアログはクロークを引き継いで見えなくなる。
+    // 控えの「フォルダを登録...」が極小表示でも開けること、見えないダイアログが積み重ならないことを守る。
+    private static void TestStoredFolderDialogUsesVisibleOwnerInMicroMode(List<string> failures)
+    {
+        var panelDir = System.IO.Path.GetFullPath(
+            System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "TurtleAIQuartetHub.Panel"));
+        var mainCs = System.IO.File.ReadAllText(System.IO.Path.Combine(panelDir, "MainWindow.xaml.cs"));
+        var microCs = System.IO.File.ReadAllText(System.IO.Path.Combine(panelDir, "MainWindow.MicroDial.cs"));
+
+        var start = mainCs.IndexOf("private void SelectStoredPanelFolder(StoredPanelSlot storedPanel)", StringComparison.Ordinal);
+        var end = mainCs.IndexOf("private void ShowClearStoredPanelDialog(StoredPanelSlot storedPanel)", StringComparison.Ordinal);
+        if (start < 0 || end <= start)
+        {
+            failures.Add("MainWindow.xaml.cs に SelectStoredPanelFolder / ShowClearStoredPanelDialog が見つかりません。");
+            return;
+        }
+
+        var body = mainCs[start..end];
+        if (!body.Contains("dialog.ShowDialog(GetModalDialogOwner())", StringComparison.Ordinal))
+        {
+            failures.Add("控えのフォルダ選択ダイアログが、極小表示でも見える親ウィンドウ（GetModalDialogOwner）で開かれていません。");
+        }
+
+        var guardIndex = body.IndexOf("if (_isStoredFolderDialogOpen)", StringComparison.Ordinal);
+        var showIndex = body.IndexOf("dialog.ShowDialog(", StringComparison.Ordinal);
+        if (guardIndex < 0
+            || showIndex < 0
+            || guardIndex > showIndex
+            || !body.Contains("_isStoredFolderDialogOpen = true;", StringComparison.Ordinal)
+            || !body.Contains("_isStoredFolderDialogOpen = false;", StringComparison.Ordinal))
+        {
+            failures.Add("控えのフォルダ選択ダイアログに二重起動の防止がありません（開いたまま再度選ぶと何個も開きます）。");
+        }
+
+        var ownerStart = microCs.IndexOf("private Window GetModalDialogOwner()", StringComparison.Ordinal);
+        if (ownerStart < 0)
+        {
+            failures.Add("MainWindow.MicroDial.cs に GetModalDialogOwner が見つかりません。");
+            return;
+        }
+
+        var ownerEnd = microCs.IndexOf("return this;", ownerStart, StringComparison.Ordinal);
+        var ownerBody = ownerEnd > ownerStart ? microCs[ownerStart..ownerEnd] : string.Empty;
+        if (!ownerBody.Contains("IsMicroDialActive", StringComparison.Ordinal)
+            || !ownerBody.Contains("return dial;", StringComparison.Ordinal))
+        {
+            failures.Add("極小表示（円形ダイヤル稼働中）にダイアログの親を円形ダイヤルへ切り替える処理がありません。");
+        }
+
+        // クローク中の本体をそのまま親にする ShowDialog(this) が残っていないこと。
+        foreach (var file in System.IO.Directory.GetFiles(panelDir, "MainWindow*.cs"))
+        {
+            if (System.IO.File.ReadAllText(file).Contains(".ShowDialog(this)", StringComparison.Ordinal))
+            {
+                failures.Add($"{System.IO.Path.GetFileName(file)} に ShowDialog(this) が残っています。極小表示では本体がクロークされているため、GetModalDialogOwner() を親にしてください。");
+            }
         }
     }
 
