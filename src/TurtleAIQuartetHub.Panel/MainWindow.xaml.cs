@@ -2419,9 +2419,15 @@ public partial class MainWindow : Window
 
         // まず非フォーカスの全スロットへレイヤーを適用する。これでフォーカスの無いディスプレイの
         // ウィンドウも確実に前面/背面化され、複数ディスプレイで最前面/最背面が機能する。
+        // ただしフォーカスのある面で最小化中の窓（ウィンドウの最小化ボタンで閉じた旧フォーカス等）は
+        // 戻さない。前面化は最小化窓を SW_RESTORE で戻すため、最大化中に最小化された窓は最大化で
+        // 復元され、同期処理が手動最大化と判定してフォーカスを奪ってしまう（2026-11-30 不具合）。
+        var focusedMonitors = FocusedSlots().Select(GetSlotMonitorIndex).ToHashSet();
         foreach (var slot in _statusStore.Slots)
         {
-            if (slot.IsFocused)
+            if (slot.IsFocused
+                || (focusedMonitors.Contains(GetSlotMonitorIndex(slot))
+                    && _windowArranger.IsMinimized(slot.WindowHandle)))
             {
                 continue;
             }
@@ -4649,9 +4655,16 @@ public partial class MainWindow : Window
         {
             foreach (var slot in _statusStore.Slots)
             {
+                // 最小化中の窓は下地にならないので触らない。BringToFrontWithoutTopmost は最小化窓を
+                // SW_RESTORE で戻すため、1 面フォーカス中にウィンドウの最小化ボタンで閉じた D が
+                // 「最大化」で復元されてアクティブになり、同期処理がそれを手動最大化と判定して、
+                // クリックした C ではなく D をフォーカス表示に戻してしまう（2026-11-30 不具合）。
+                // 最小化窓は C の最大化後の背面整列（ArrangeSlotsExceptBehindFocusAsync）が、
+                // 最大化を経由させずに C の裏で 4 面の象限へ戻す。
                 if (ReferenceEquals(slot, focusSlot)
                     || slot.WindowHandle == IntPtr.Zero
-                    || GetSlotMonitorIndex(slot) != monitor)
+                    || GetSlotMonitorIndex(slot) != monitor
+                    || _windowArranger.IsMinimized(slot.WindowHandle))
                 {
                     continue;
                 }

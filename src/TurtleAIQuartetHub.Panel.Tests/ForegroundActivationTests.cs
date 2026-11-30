@@ -333,7 +333,8 @@ internal static class ForegroundActivationTests
     }
 
     // 各検証窓を別スレッド上に作成し、他スレッド／他プロセス相当の非同期メッセージキュー環境を再現する。
-    private sealed class IsolatedTestWindow : IDisposable
+    // ManualMinimizeFocusSwitchTests からも使う。
+    internal sealed class IsolatedTestWindow : IDisposable
     {
         private readonly Thread _thread;
         private readonly ManualResetEventSlim _ready = new(false);
