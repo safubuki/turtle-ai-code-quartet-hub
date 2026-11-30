@@ -1,5 +1,11 @@
 using TurtleAIQuartetHub.Panel.Services;
 
+// フォアグラウンドロックの検証で、テスト自身を「最後の入力を注入した別プロセス」として起動する補助モード。
+if (args.Length == 1 && args[0] == ForegroundActivationTests.NoOpInputHelperArgument)
+{
+    return ForegroundActivationTests.InjectNoOpInputAsHelperProcess();
+}
+
 var failures = new List<string>();
 
 await VerifyAsync(

@@ -1,12 +1,20 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using TurtleAIQuartetHub.Panel.Services;
 
 // ブラウザ等の外部アプリ前面時・極小表示（WS_EX_NOACTIVATE）から呼び出した場合でも、
 // フォアグラウンドロックによるタスクバー点滅や背面残留を起こさず確実に前面化できることを検証する。
+// あわせて、前面化で対象（VS Code）の入力キューへ AttachThreadInput しないことを検証する。
+// 結合すると VS Code 側の IME が壊れ、日本語の変換中文字列がチャット欄ではなく画面左上の別枠に出る。
 internal static class ForegroundActivationTests
 {
-    public const int Count = 5;
+    public const int Count = 6;
+
+    // テスト自身を「最後の入力を注入した別プロセス」として起動するときの引数（Program.cs が解釈する）。
+    public const string NoOpInputHelperArgument = "--foreground-test-inject-noop-input";
+    private const uint INPUT_MOUSE = 0;
 
     private const int WS_OVERLAPPEDWINDOW = 0x00CF0000;
     private const int WS_VISIBLE = 0x10000000;
@@ -25,7 +33,119 @@ internal static class ForegroundActivationTests
         await RunCaseAsync("別スレッドの外部窓より背後に置かれた対象窓を TryActivateForegroundWindow で前面へ引き出せる", TestBehindExternalWindowBroughtAboveAsync, failures);
         await RunCaseAsync("最小化状態の対象窓を TryActivateForegroundWindow で復元して前面へ出せる", TestMinimizedWindowRestoredAndActivatedAsync, failures);
         await RunCaseAsync("FocusMaximizedOnMonitorAsync で背後窓を最大化し外部窓より前面へ出せる", TestFocusMaximizedOnMonitorBringsAboveExternalAsync, failures);
-        await RunCaseAsync("ソース構成：全フォーカス経路が TryActivateForegroundWindow・ハング保護・点滅停止・4画面前面突破を備える", TestSourceGuardsAsync, failures);
+        await RunCaseAsync("フォアグラウンドロック中でも入力キューを結合せずに（空入力の SendInput で）前面化できる", TestForegroundLockRecoveredWithoutAttachingInputAsync, failures);
+        await RunCaseAsync("ソース構成：全フォーカス経路が TryActivateForegroundWindow・点滅停止・4画面前面突破を備え、IME を壊す AttachThreadInput を使わない", TestSourceGuardsAsync, failures);
+    }
+
+    // 補助プロセスとして起動されたときの本体。空のマウス入力を 1 件注入して終了する。
+    public static int InjectNoOpInputAsHelperProcess()
+    {
+        var inputs = new INPUT[1];
+        inputs[0].type = INPUT_MOUSE;
+        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()) == (uint)inputs.Length ? 0 : 2;
+    }
+
+    // 別プロセスに「最後の入力」を注入させてこのプロセスのフォアグラウンド権限を失わせ、
+    // 素の SetForegroundWindow が拒否される状態（ブラウザ操作中・極小表示から押した状態と同じ）を作る。
+    // その状態でも TryActivateForegroundWindow が対象を前面化できることを確認する。
+    // 前面ウィンドウが無い・自プロセスが前面・ロックが掛からない環境（CI 等）では前提を作れないので検証しない。
+    private static async Task TestForegroundLockRecoveredWithoutAttachingInputAsync()
+    {
+        var originalForeground = GetForegroundWindow();
+        if (originalForeground == IntPtr.Zero || IsOwnProcessWindow(originalForeground))
+        {
+            return;
+        }
+
+        var arranger = new WindowArranger();
+        using var target = new IsolatedTestWindow("ForegroundLockedTarget", 100, 100, 300, 200);
+        try
+        {
+            // 検証窓の生成時に前面を取ってしまった環境では、利用者の元の前面ウィンドウへ戻してから始める。
+            if (GetForegroundWindow() != originalForeground)
+            {
+                _ = arranger.TryActivateForegroundWindow(originalForeground);
+                if (GetForegroundWindow() != originalForeground)
+                {
+                    return;
+                }
+            }
+
+            if (!await RunNoOpInputHelperProcessAsync())
+            {
+                return;
+            }
+
+            // 前提：素の SetForegroundWindow は拒否される（＝旧実装が AttachThreadInput へ進んでいた状態）。
+            if (SetForegroundWindow(target.Handle) || GetForegroundWindow() == target.Handle)
+            {
+                return;
+            }
+
+            if (!arranger.TryActivateForegroundWindow(target.Handle))
+            {
+                throw new InvalidOperationException("フォアグラウンドロック中に TryActivateForegroundWindow が false を返しました。");
+            }
+
+            if (GetForegroundWindow() != target.Handle)
+            {
+                throw new InvalidOperationException("フォアグラウンドロック中に対象窓が前面（アクティブ）になりませんでした。");
+            }
+        }
+        finally
+        {
+            // 利用者の作業中ウィンドウへ前面を返す。
+            if (IsWindow(originalForeground) && GetForegroundWindow() != originalForeground)
+            {
+                _ = arranger.TryActivateForegroundWindow(originalForeground);
+            }
+        }
+    }
+
+    private static async Task<bool> RunNoOpInputHelperProcessAsync()
+    {
+        var processPath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(processPath))
+        {
+            return false;
+        }
+
+        var startInfo = new ProcessStartInfo(processPath)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        // `dotnet xxx.dll` で起動されている場合は dll を先頭引数に渡す。
+        if (string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.ArgumentList.Add(typeof(ForegroundActivationTests).Assembly.Location);
+        }
+
+        startInfo.ArgumentList.Add(NoOpInputHelperArgument);
+        using var helper = Process.Start(startInfo);
+        if (helper is null)
+        {
+            return false;
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            await helper.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            helper.Kill();
+            return false;
+        }
+
+        return helper.ExitCode == 0;
+    }
+
+    private static bool IsOwnProcessWindow(IntPtr handle)
+    {
+        _ = GetWindowThreadProcessId(handle, out var processId);
+        return processId == (uint)Environment.ProcessId;
     }
 
     private static async Task RunCaseAsync(string name, Func<Task> check, List<string> failures)
@@ -135,8 +255,7 @@ internal static class ForegroundActivationTests
         {
             "public bool TryActivateForegroundWindow(",
             "AllowSetForegroundWindow(",
-            "AttachThreadInput(",
-            "IsHungAppWindow(",
+            "SendInput(",
             "FlashWindowEx(",
             "FLASHW_STOP",
             "StopWindowFlashing("
@@ -162,6 +281,26 @@ internal static class ForegroundActivationTests
             if (!mainWindowText.Contains(token, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException($"MainWindow.xaml.cs に必須要素 '{token}' が見つかりません。");
+            }
+        }
+
+        // AttachThreadInput で VS Code の入力キューと結合すると、VS Code 側の IME（TSF）の関連付けが外れ、
+        // 日本語の変換中文字列がチャット欄ではなく画面左上の別枠に出る。パネルのどこからも呼ばせない。
+        var attachThreadInputCall = new Regex(@"\bAttachThreadInput\s*\(", RegexOptions.CultureInvariant);
+        var panelSourceRoot = Path.Combine(repoRoot, "src", "TurtleAIQuartetHub.Panel");
+        foreach (var file in Directory.EnumerateFiles(panelSourceRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(panelSourceRoot, file);
+            if (relative.StartsWith("obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || relative.StartsWith("bin" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (attachThreadInputCall.IsMatch(File.ReadAllText(file)))
+            {
+                throw new InvalidOperationException(
+                    $"{relative} が AttachThreadInput を呼んでいます。VS Code の IME（日本語入力）が画面左上の別枠になる不具合が再発します。");
             }
         }
 
@@ -373,4 +512,37 @@ internal static class ForegroundActivationTests
 
     [DllImport("user32.dll")]
     private static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, [In] INPUT[] pInputs, int cbSize);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mi;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
 }
