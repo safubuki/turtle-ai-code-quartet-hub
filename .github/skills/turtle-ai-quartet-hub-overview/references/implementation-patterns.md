@@ -302,6 +302,13 @@
 - **注意**: 同期は既存の状態更新間隔（既定約1秒）で行う。フォーカス変更を取り込む前のZ順補正・全窓の再配置は禁止。通常Z帯と `SWP_NOZORDER` の配置、Win32要求の非同期化を維持する。直接操作に伴う整列で別ディスプレイや最小化窓を復元しない。過去の「手動最大化を取り消す」要望は確認したGit履歴・資料には見つからず、2026-06-07の手動最小化尊重を最大化・復元にも広げる判断。
 - **確認**: 回帰チェック74件（既存62＋追加12）と、表示しないWPF本体・模擬状態による統合チェック12件が合格。本体ビルドは警告・エラー0。実IDEのアニメーション・表示順の目視確認は未実施。経緯と実機手順は `docs/investigations/manual-window-focus-analysis-2026-10-12.md` を参照。
 
+- **2026-11-30 追記（手動最小化した旧フォーカス D が、C のクリックでフォーカスを奪い返す不具合）**:
+  - **症状**: D を 1 面フォーカス → D のウィンドウの最小化ボタンで閉じる → パネルで C をクリック、とすると C が一瞬最大化しかけてから D が最大化してフォーカス表示に戻る。`panel.log` では「スロットCをフォーカス表示しました」の約 0.14 秒後に「スロットDの手動最大化をフォーカス表示に反映しました」と出る（B→A でも同じ）。
+  - **原因**: `PrepareFocusTransitionBackdrop` が C を最大化する前に同じ面の他タイルを `BringToFrontWithoutTopmost` で手前へ出していた。この関数は最小化窓を `SW_RESTORE` で戻すため、「最大化中に最小化」された D は**最大化で復元されてアクティブになり**、`WindowFocusSynchronizer` が「最小化→最大化への変化」を手動最大化と判定して C のフォーカスを外し D をフォーカスにした。D の手動最小化でフォーカスが解除済み（更新間隔の同期後）だと `preserveFocusedCover=false` になり、このループに D が入る。
+  - **対策**: `PrepareFocusTransitionBackdrop` のループで最小化中の窓（`_windowArranger.IsMinimized`）を除外した。最小化窓は下地にならないうえ、C の最大化後（420ms）の `ArrangeSlotsExceptBehindFocusAsync` が `PresetRestoreBoundsToCell`（`WPF_RESTORETOMAXIMIZED` 解除）＋`SW_SHOWNOACTIVATE` で、最大化を経由させずに C の裏で D を 4 面の象限へ戻す。同じ誤判定を起こす `ApplyLayerPreservingFocusMode`（「最前面」ボタン・遅延レイヤー確定）も、**フォーカスのある面**の最小化窓は戻さないようにした。フォーカスの無い面では従来どおり戻す（4 面表示の「最前面」で手動最小化した窓が戻る挙動は変えない）。
+  - **注意**: `BringToFrontWithoutTopmost` / `BringToFrontOnce` は最小化窓を `SW_RESTORE`（＝アクティブ化・元が最大化なら最大化）で戻す。非フォーカスのタイルへ使うときは最小化窓を必ず除外するか、`ArrangeCore` / `ArrangeBehindFocusCoreAsync` のように復元先を象限へ差し替えてから `SW_SHOWNOACTIVATE` で戻すこと。これらの汎用関数自体は、非表示からのフォーカス復帰（`SW_MAXIMIZE` の非同期反映待ち中に呼ばれる）で最大化復元が必要なため変更していない。
+  - **テスト**: `ManualMinimizeFocusSwitchTests`（2 件）。① 最大化→最小化した D を C のフォーカス切替の背面整列で戻す間、同期判定を 2ms ごとに回しても D が一度も最大化として見えず、D がフォーカスを奪わず、D が通常状態の象限へ戻る。② `PrepareFocusTransitionBackdrop` と `ApplyLayerPreservingFocusMode` が `IsMinimized(` で最小化窓を除外していることのソース検証。修正前に `BringToFrontWithoutTopmost` で D を戻す実験では `D zoomed=True`・同期判定が `Focused=[D] Released=[C]` となり、報告の現象を再現した。
+
 ## 34. メイン4カードのタイトル視認性向上とシステムモニタ（2026-10-19 追加）
 - **ファイル**: `MainWindow.xaml`, `MainWindow.xaml.cs`, `Models/SystemMonitorModels.cs`, `Services/SystemMonitorService.cs`, `TurtleAIQuartetHub.Panel.Tests/SystemMonitorAndCardTitleTests.cs`
 - **カードタイトル視認性向上**:
