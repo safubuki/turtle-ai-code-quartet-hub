@@ -704,12 +704,20 @@
 - **対策**:
   1. `WindowArranger.TryActivateForegroundWindow` を新設し、`Focus` / `FocusMaximized` / `FocusMaximizedOnMonitorAsync` から共通利用する。
      - **第 1 段階**: `AllowSetForegroundWindow(targetPid)` → 通常の `SetForegroundWindow`（成功時は `StopWindowFlashing` して即返却、副作用ゼロ）。
-     - **第 2 段階**: 失敗時は `IsHungAppWindow` でハング窓を除外したうえで `AttachThreadInput` により現フォアグラウンドスレッド／対象スレッドと一時結合し、`AllowSetForegroundWindow` + 非同期 `SetWindowPos(HWND_TOP, LayerFlags)` + `SetForegroundWindow` を実行、`finally` で確実に解除して `StopWindowFlashing` で点滅を消す。
+     - **第 2 段階**（**2026-11-30 廃止・下記「IME 不具合」追記を参照**）: 失敗時は `IsHungAppWindow` でハング窓を除外したうえで `AttachThreadInput` により現フォアグラウンドスレッド／対象スレッドと一時結合し、`AllowSetForegroundWindow` + 非同期 `SetWindowPos(HWND_TOP, LayerFlags)` + `SetForegroundWindow` を実行、`finally` で確実に解除して `StopWindowFlashing` で点滅を消す。
      - **第 3 段階**: 管理者権限窓前面時など UIPI で `AttachThreadInput` も拒否された場合は `BringToFrontOnce`（`HWND_TOPMOST → HWND_NOTOPMOST`）で Z 順を前面突破＋`SetForegroundWindow` 再試行＋`FlashWindowEx(FLASHW_STOP)` でタスクバー点滅を停止する。
   2. `MainWindow.xaml.cs` の 1 面呼び戻し・新規 1 面フォーカス・1 面解除→4 画面復帰・非表示復帰（`TryRestoreHiddenFocusedSlot` / `EnsureManagedTilesAboveExternalWindows`）・遅延レイヤー確定（`FinalizeFocusTransitionLayerAfterDelayAsync`）で、最背面モードでないのに管理外ウィンドウに覆われている場合は `TryActivateForegroundWindow` および `BringToFrontOnce` で確実にブラウザの全面へ引き出し、タスクバーサムネイル一覧も自動的に閉じさせる。
 - **注意**:
-  - `AttachThreadInput` の対象には必ず `IsHungAppWindow` チェックを入れ、応答不能アプリへのアタッチで UI スレッドが固まらないようにする。また同期 `BringWindowToTop` は使わず非同期 `SetWindowPos(..., LayerFlags)` を使う。
+  - （2026-11-30 以降 `AttachThreadInput` 自体を使用禁止。以下は旧実装時の注意）`AttachThreadInput` の対象には必ず `IsHungAppWindow` チェックを入れ、応答不能アプリへのアタッチで UI スレッドが固まらないようにする。また同期 `BringWindowToTop` は使わず非同期 `SetWindowPos(..., LayerFlags)` を使う。
   - 通常時（管理外ウィンドウに覆われていないとき）の 4 画面復帰や 1 面遷移では一時 Topmost を乱発しない（`HasAnyManagedSlotObscuredByExternalWindow` / `IsObscuredByExternalWindow` 該当時のみ発動）。
+- **2026-11-30 追記（IME 不具合：日本語の変換中文字列がチャット欄ではなく画面左上の別枠に出る）**:
+  - **症状**: ウィンドウを切り替えたときや、非表示から表示に戻したときに、VS Code のチャット欄（Claude Code / Copilot 等）で日本語を打つと、変換中の文字列が入力欄の中ではなく画面左上の IME の別枠に出て、Enter で確定して初めてチャット欄に入る。
+  - **原因**: 第 2 段階の `AttachThreadInput`。パネルの UI スレッドを前面スレッド・VS Code の UI スレッドと入力キューで一時結合した状態でキーボードフォーカスが VS Code（Chromium）へ移ると、VS Code 側の IME（TSF）の文書の関連付けが外れ、IME がインライン変換できずに既定位置（画面左上）の変換窓へ落ちる。`panel.log` では `Foreground lock recovered via AttachThreadInput` が「スロットXをフォーカス表示しました」「スロットXをフォーカス表示に戻しました」（非表示→表示）の直前に出ており、報告された 2 つの操作と一致した。第 1 段階（素の `SetForegroundWindow`）が通る場合は発生しないため「たまに起きる」不具合になっていた。
+  - **対策**: `TryActivateForegroundWindow` の第 2 段階を、`SendInput` で空のマウス入力（`INPUT_MOUSE`・移動量 0・フラグ 0。カーソル移動もクリックも無し）を 1 件注入してから `AllowSetForegroundWindow` + 非同期 `SetWindowPos(HWND_TOP, LayerFlags)` + `SetForegroundWindow` する方式（`InjectNoOpInputForForegroundRights`）へ置き換えた。Windows は「最後の入力イベントを受けた（注入した）プロセス」に前面化を許すため、入力キューを結合せずにフォアグラウンドロックを突破できる。成功時のログは `Foreground lock recovered via no-op SendInput (injected=...)`。第 3 段階（`BringToFrontOnce` + 再試行 + 点滅停止）は維持。`AttachThreadInput` / `IsHungAppWindow` / `GetCurrentThreadId` の宣言は削除した。
+  - **実機での裏付け**: 別プロセスに空入力を注入させてこのプロセスの権限を失わせると、素の `SetForegroundWindow` は `false`、空入力を 1 件注入した直後の `SetForegroundWindow` は `true` で実際に前面化した（Windows 11 26300）。
+  - **禁止**: パネルのどこからも `AttachThreadInput` を呼ばない（前面化のため・フォーカス移動のためを問わない）。他プロセス（VS Code / Antigravity / ターミナル）の入力キューと結合すると、その相手の IME が壊れる。`ForegroundActivationTests` のソース検証が `src/TurtleAIQuartetHub.Panel` 配下の `AttachThreadInput(` 呼び出しを検出したら失敗する。
+  - **テスト**: `ForegroundActivationTests` に「フォアグラウンドロック中でも入力キューを結合せずに前面化できる」を追加（6 件）。テスト exe 自身を `--foreground-test-inject-noop-input` 付きで補助プロセスとして起動して最後の入力を奪い、素の `SetForegroundWindow` が拒否される前提を作ってから `TryActivateForegroundWindow` が前面化できることを確認する。前面窓が無い・自プロセスが前面・ロックが掛からない環境（CI 等）では前提を作れないため検証を省く。終了時は利用者の元の前面ウィンドウへ戻す。
+  - **既にずれている VS Code**: 修正前の結合で IME の関連付けが外れたままのウィンドウは、いったん別ウィンドウをクリックしてから戻れば直る（通常のアクティブ化で TSF が関連付け直す）。
 
 ## 24. Antigravity のバックグラウンドタスク実行中（`fullyIdle=false`）の途中 `Stop` 無視（2026-11-28 追加）
 - **ファイル**: `Services/AiNotifyHookInstaller.cs`, `Services/AiActivityTracker.cs`, `TurtleAIQuartetHub.Panel.Tests/AiActivityTests.cs`

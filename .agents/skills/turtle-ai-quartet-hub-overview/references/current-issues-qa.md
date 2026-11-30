@@ -337,3 +337,9 @@
 - Antigravity がバックグラウンドタスク（`1 task running`）実行中に一旦ターンを終えたとき（`Stop` + `NO_TOOL_CALL` + `fullyIdle: false`）、早まって「完了（青）」にならず「作業中（緑）」と経過時間を維持し、全バックグラウンドタスク完了後の最終応答（`fullyIdle: true`）で初めて「完了（青）」になること。
 - バックグラウンドタスク実行中にユーザーが中断（`USER_CANCELED`）した場合は従来どおり偽の青を出さず作業中を止め、他ツール（Claude / Codex / Copilot / Grok）への影響がゼロであること。
 - **確認結果**: `dotnet build -c Release` 警告 0・エラー 0、全回帰テスト 28 スイート **441/441 件合格**（`AiActivityTests` 80/80 件：`background_tasks_running` の無視＆作業中維持、実 PowerShell スクリプトによる `fullyIdle=false + NO_TOOL_CALL` → `background_tasks_running` 送信および `fullyIdle=false + USER_CANCELED` → `USER_CANCELED` 優先送信を含む）。
+
+## 切替・非表示復帰後の VS Code チャット欄で IME が画面左上の別枠になる不具合 QA（2026-11-30 追加）
+- 標準・縮小・極小のいずれのパネルからスロットを切り替えても、また非表示→表示でフォーカス表示に戻しても、VS Code のチャット欄（Claude Code / Copilot / Codex 等）で日本語を打つと変換中の文字列がチャット欄の中に出ること（画面左上に IME の別枠が出ず、Enter を押す前から入力欄内で変換できること）。
+- 特に、ブラウザを操作していた直後・極小表示（`WS_EX_NOACTIVATE`）から押した直後など、`panel.log` に `Foreground lock recovered via no-op SendInput` が出る経路で確認する（旧実装ではここで `AttachThreadInput` が走っていた）。
+- 2026-11-28 の前面化改善（ブラウザの背後に残らない・タスクバーが点滅しない）が維持されていること。
+- **確認結果**: `dotnet build` 警告 0・エラー 0。`ForegroundActivationTests` 6/6 件合格（新規：補助プロセスで最後の入力を奪った前面ロック状態でも `TryActivateForegroundWindow` が前面化できる／ソース検証で `AttachThreadInput(` の呼び出しが無いこと）。同じ実行で `FocusSwitchBackgroundRestoreTests` の 3 件（C の Topmost 帯昇格・盾の Z 順）が失敗したが、変更前のコードに戻しても同じ 3 件が失敗するため今回の修正とは無関係の既存の環境依存失敗。実際の日本語入力（チャット欄内で変換できるか）は `publish.bat` で配布版へ反映したあとに実機で確認する。

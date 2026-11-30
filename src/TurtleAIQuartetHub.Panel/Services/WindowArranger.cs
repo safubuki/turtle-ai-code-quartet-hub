@@ -42,6 +42,7 @@ public sealed class WindowArranger
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const uint FLASHW_STOP = 0;
     private const uint ASFW_ANY = 0xFFFFFFFF;
+    private const uint INPUT_MOUSE = 0;
     private static readonly IntPtr HWND_TOP = IntPtr.Zero;
     private static readonly IntPtr HWND_BOTTOM = new(1);
     private static readonly IntPtr HWND_TOPMOST = new(-1);
@@ -1027,6 +1028,7 @@ public sealed class WindowArranger
     // 他アプリ（ブラウザ等）がフォアグラウンド権限を握っていたり、極小表示（WS_EX_NOACTIVATE）から
     // 呼び出された場合でも、Windows のフォアグラウンドロックによるタスクバー点滅（拒否）を避けて
     // 確実に対象ウィンドウを前面・アクティブ化する。
+    // 対象（VS Code 等）の入力キューには一切触れない。触ると対象の IME（日本語入力）が壊れる。
     public bool TryActivateForegroundWindow(IntPtr windowHandle)
     {
         if (windowHandle == IntPtr.Zero || !IsWindow(windowHandle))
@@ -1039,7 +1041,7 @@ public sealed class WindowArranger
             ShowWindow(windowHandle, SW_RESTORE);
         }
 
-        var targetThreadId = GetWindowThreadProcessId(windowHandle, out var targetProcessId);
+        _ = GetWindowThreadProcessId(windowHandle, out var targetProcessId);
         if (targetProcessId != 0)
         {
             _ = AllowSetForegroundWindow(targetProcessId);
@@ -1052,58 +1054,26 @@ public sealed class WindowArranger
             return true;
         }
 
-        // 第 2 段階: フォアグラウンドロック突破。
-        // 応答不能ウィンドウへの AttachThreadInput はブロックを避けるため IsHungAppWindow で除外する。
-        var currentThreadId = GetCurrentThreadId();
-        var foregroundHandle = GetForegroundWindow();
-        var foregroundThreadId = foregroundHandle != IntPtr.Zero && IsWindow(foregroundHandle) && !IsHungAppWindow(foregroundHandle)
-            ? GetWindowThreadProcessId(foregroundHandle, out _)
-            : 0u;
-        var canAttachTarget = targetThreadId != 0
-            && targetThreadId != currentThreadId
-            && targetThreadId != foregroundThreadId
-            && !IsHungAppWindow(windowHandle);
-
-        var attachedForeground = false;
-        var attachedTarget = false;
-        try
-        {
-            if (foregroundThreadId != 0 && foregroundThreadId != currentThreadId)
-            {
-                attachedForeground = AttachThreadInput(currentThreadId, foregroundThreadId, true);
-            }
-
-            if (canAttachTarget)
-            {
-                attachedTarget = AttachThreadInput(currentThreadId, targetThreadId, true);
-            }
-
-            _ = AllowSetForegroundWindow(targetProcessId != 0 ? targetProcessId : ASFW_ANY);
-            _ = SetWindowPos(windowHandle, HWND_TOP, 0, 0, 0, 0, LayerFlags);
-            _ = SetForegroundWindow(windowHandle);
-        }
-        finally
-        {
-            if (attachedTarget)
-            {
-                _ = AttachThreadInput(currentThreadId, targetThreadId, false);
-            }
-
-            if (attachedForeground)
-            {
-                _ = AttachThreadInput(currentThreadId, foregroundThreadId, false);
-            }
-        }
-
-        if (GetForegroundWindow() == windowHandle)
+        // 第 2 段階: フォアグラウンドロック突破（入力キューは結合しない）。
+        // Windows は「最後の入力イベントを受けた（＝注入した）プロセス」には SetForegroundWindow を許すので、
+        // 移動もボタンも伴わない空のマウス入力を 1 件だけ SendInput してから前面化を要求する。
+        //
+        // 重要: ここで AttachThreadInput を使ってはいけない（2026-11-30 IME 不具合の原因）。
+        // 以前は前面スレッド・対象スレッドと入力キューを一時結合していたが、結合中にキーボード
+        // フォーカスが VS Code（Chromium）へ移ると、VS Code 側の IME（TSF）の文書の関連付けが外れ、
+        // チャット欄で日本語を打つと変換中の文字列が入力欄ではなく画面左上の別枠に出て、Enter で
+        // 確定するまで入力欄に入らなくなった。切替・非表示からの表示のたびに発生しうるため使わない。
+        var injectedInput = InjectNoOpInputForForegroundRights();
+        _ = AllowSetForegroundWindow(targetProcessId != 0 ? targetProcessId : ASFW_ANY);
+        _ = SetWindowPos(windowHandle, HWND_TOP, 0, 0, 0, 0, LayerFlags);
+        if (SetForegroundWindow(windowHandle) && GetForegroundWindow() == windowHandle)
         {
             StopWindowFlashing(windowHandle);
-            DiagnosticLog.Write(
-                $"Foreground lock recovered via AttachThreadInput (attachedFg={attachedForeground}, attachedTarget={attachedTarget}).");
+            DiagnosticLog.Write($"Foreground lock recovered via no-op SendInput (injected={injectedInput}).");
             return true;
         }
 
-        // 第 3 段階: 管理者権限ウィンドウ前面時など UIPI で AttachThreadInput すら拒否された場合の最終救済。
+        // 第 3 段階: 管理者権限ウィンドウ前面時など UIPI で入力の注入すら拒否された場合の最終救済。
         // 一時 Topmost → NoTopmost で少なくとも Z 順を確実に前面へ引き上げ、タスクバーのオレンジ点滅を止める。
         _ = BringToFrontOnce(windowHandle);
         var retryFocused = SetForegroundWindow(windowHandle) && GetForegroundWindow() == windowHandle;
@@ -1111,6 +1081,16 @@ public sealed class WindowArranger
         DiagnosticLog.Write(
             $"Foreground lock fallback applied via BringToFrontOnce (retryFocused={retryFocused}).");
         return retryFocused;
+    }
+
+    // フォアグラウンド権限を得るためだけの空入力（INPUT_MOUSE・移動量 0・フラグ 0）を 1 件注入する。
+    // カーソルは動かず、クリックもホイールも発生しない。前面ウィンドウが管理者権限の場合は UIPI に
+    // 黙って拒否されることがあるので、戻り値は診断ログ用に留め、成否は GetForegroundWindow で判定する。
+    private static bool InjectNoOpInputForForegroundRights()
+    {
+        var inputs = new INPUT[1];
+        inputs[0].type = INPUT_MOUSE;
+        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()) == (uint)inputs.Length;
     }
 
     public bool StopWindowFlashing(IntPtr windowHandle)
@@ -1156,7 +1136,8 @@ public sealed class WindowArranger
                 await Task.Delay(MaximizeStatePollInterval);
             }
 
-            // フォアグラウンドロック発生時も AttachThreadInput / BringToFrontOnce で前面化・点滅停止まで行う。
+            // フォアグラウンドロック発生時も空入力の SendInput / BringToFrontOnce で前面化・点滅停止まで行う
+            // （IME を壊す AttachThreadInput は使わない）。
             return TryActivateForegroundWindow(windowHandle) || (IsWindow(windowHandle) && IsZoomed(windowHandle));
         }
         finally
@@ -1518,18 +1499,12 @@ public sealed class WindowArranger
     [DllImport("user32.dll")]
     private static extern bool AllowSetForegroundWindow(uint dwProcessId);
 
-    [DllImport("user32.dll")]
-    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsHungAppWindow(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, [In] INPUT[] pInputs, int cbSize);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
 
     // ShowWindow ではなく ShowWindowAsync を使う。ShowWindow は他プロセスのウィンドウへ
     // 同期メッセージを送るため、相手スレッドがハングしていると呼び出し元（パネルの UI
@@ -1639,5 +1614,25 @@ public sealed class WindowArranger
         public uint dwFlags;
         public uint uCount;
         public uint dwTimeout;
+    }
+
+    // SendInput 用。共用体の最大メンバーは MOUSEINPUT なので、MOUSEINPUT だけを持てば
+    // x64（40 バイト）・x86（28 バイト）とも Win32 の INPUT と同じ大きさになる。
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mi;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
     }
 }
