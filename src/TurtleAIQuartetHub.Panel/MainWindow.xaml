@@ -485,32 +485,12 @@
       <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
       <Setter Property="Background" Value="#0E2030" />
       <Setter Property="BorderBrush" Value="#2C6888" />
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}" Value="Compact">
-          <Setter Property="MinWidth" Value="84" />
-          <Setter Property="Width" Value="84" />
-          <Setter Property="MinHeight" Value="23" />
-          <Setter Property="Height" Value="23" />
-          <Setter Property="FontSize" Value="11.5" />
-        </DataTrigger>
-      </Style.Triggers>
     </Style>
 
     <Style x:Key="VisibilityRestoreButtonStyle" TargetType="Button" BasedOn="{StaticResource FooterBarButton}">
       <Setter Property="Foreground" Value="#1A1406" />
       <Setter Property="Background" Value="#F2CA57" />
       <Setter Property="BorderBrush" Value="#FFF0B5" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-
-    <Style x:Key="CompactBarActionButtonStyle" TargetType="Button" BasedOn="{StaticResource BarButton}">
-      <Setter Property="Width" Value="24" />
-      <Setter Property="Height" Value="24" />
-      <Setter Property="MinHeight" Value="0" />
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
@@ -1391,28 +1371,48 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <!-- 円形ボタン: 直径 22 → CornerRadius 11 で完全な円。
-                 ContentPresenter は下げ気味の補正で大文字 1 字を視覚的中央に置く。 -->
+            <!-- 円形ボタン（表示中）：普段は「点灯 4 タイル」、ホバーで「破線＋斜線 4 タイル（押すと隠れる）」へ切り替えるホバー予告アクション。 -->
             <Border x:Name="MicroCenterBorder"
                     Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="11">
-              <ContentPresenter HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                RenderTransformOrigin="0.5,0.5">
-                <ContentPresenter.RenderTransform>
-                  <TranslateTransform Y="-1" />
-                </ContentPresenter.RenderTransform>
-              </ContentPresenter>
+                    CornerRadius="14"
+                    RenderTransformOrigin="0.5,0.5">
+              <Grid HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    UseLayoutRounding="False"
+                    SnapsToDevicePixels="False"
+                    IsHitTestVisible="False">
+                <Canvas x:Name="QuadVisibleIcon" Width="11" Height="11" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                  <Rectangle Canvas.Left="0.5" Canvas.Top="0.5" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="{TemplateBinding Foreground}" />
+                  <Rectangle Canvas.Left="6.1" Canvas.Top="0.5" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="{TemplateBinding Foreground}" />
+                  <Rectangle Canvas.Left="0.5" Canvas.Top="6.1" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="{TemplateBinding Foreground}" />
+                  <Rectangle Canvas.Left="6.1" Canvas.Top="6.1" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="{TemplateBinding Foreground}" />
+                </Canvas>
+                <Canvas x:Name="QuadHiddenIcon" Width="11" Height="11" Visibility="Collapsed" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                  <Rectangle Canvas.Left="0.5" Canvas.Top="0.5" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="Transparent" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05" StrokeDashArray="1.3,1.0" Opacity="0.72" />
+                  <Rectangle Canvas.Left="6.1" Canvas.Top="0.5" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="Transparent" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05" StrokeDashArray="1.3,1.0" Opacity="0.72" />
+                  <Rectangle Canvas.Left="0.5" Canvas.Top="6.1" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="Transparent" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05" StrokeDashArray="1.3,1.0" Opacity="0.72" />
+                  <Rectangle Canvas.Left="6.1" Canvas.Top="6.1" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="Transparent" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05" StrokeDashArray="1.3,1.0" Opacity="0.72" />
+                  <Path Data="M 0.3,10.7 L 10.7,0.3" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                </Canvas>
+              </Grid>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="MicroCenterBorder" Property="Background" Value="{StaticResource AccentDarkBrush}" />
+                <Setter TargetName="MicroCenterBorder" Property="Background" Value="#1D4630" />
+                <Setter TargetName="MicroCenterBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                 <Setter Property="Foreground" Value="#D8FFE6" />
+                <Setter TargetName="QuadVisibleIcon" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="QuadHiddenIcon" Property="Visibility" Value="Visible" />
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="MicroCenterBorder" Property="Background" Value="#0A1A11" />
+                <Setter TargetName="MicroCenterBorder" Property="RenderTransform">
+                  <Setter.Value>
+                    <ScaleTransform ScaleX="0.93" ScaleY="0.93" />
+                  </Setter.Value>
+                </Setter>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.45" />
@@ -1425,13 +1425,11 @@
 
     <!-- 非表示中の円形トグル(縮小/極小モード)。標準モードの「表示」ボタンと同じ黄色にして、
          どのモードでも「今は隠している＝押せば戻る」が一目で分かるようにする。
-         配色は VisibilityRestoreButtonStyle と揃える。形状・サイズは緑版と同一。 -->
+         普段は「破線＋斜線 4 タイル（非表示中）」、ホバーで「点灯 4 タイル（押すと再表示）」へ切り替える。 -->
     <Style x:Key="MicroCenterRestoreButtonStyle" TargetType="Button" BasedOn="{StaticResource MicroCenterButtonStyle}">
       <Setter Property="Background" Value="#F2CA57" />
       <Setter Property="BorderBrush" Value="#FFF0B5" />
       <Setter Property="Foreground" Value="#1A1406" />
-      <!-- 緑版のテンプレートはホバー/押下で Border の Background を名前指定で上書きするため、
-           Style 側の Setter では勝てない。テンプレートごと差し替えて黄色系の反応にする。 -->
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -1439,21 +1437,42 @@
                     Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="11">
-              <ContentPresenter HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                RenderTransformOrigin="0.5,0.5">
-                <ContentPresenter.RenderTransform>
-                  <TranslateTransform Y="-1" />
-                </ContentPresenter.RenderTransform>
-              </ContentPresenter>
+                    CornerRadius="14"
+                    RenderTransformOrigin="0.5,0.5">
+              <Grid HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    UseLayoutRounding="False"
+                    SnapsToDevicePixels="False"
+                    IsHitTestVisible="False">
+                <Canvas x:Name="QuadHiddenIcon" Width="11" Height="11" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                  <Rectangle Canvas.Left="0.5" Canvas.Top="0.5" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="Transparent" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05" StrokeDashArray="1.3,1.0" Opacity="0.72" />
+                  <Rectangle Canvas.Left="6.1" Canvas.Top="0.5" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="Transparent" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05" StrokeDashArray="1.3,1.0" Opacity="0.72" />
+                  <Rectangle Canvas.Left="0.5" Canvas.Top="6.1" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="Transparent" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05" StrokeDashArray="1.3,1.0" Opacity="0.72" />
+                  <Rectangle Canvas.Left="6.1" Canvas.Top="6.1" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="Transparent" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.05" StrokeDashArray="1.3,1.0" Opacity="0.72" />
+                  <Path Data="M 0.3,10.7 L 10.7,0.3" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                </Canvas>
+                <Canvas x:Name="QuadVisibleIcon" Width="11" Height="11" Visibility="Collapsed" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                  <Rectangle Canvas.Left="0.5" Canvas.Top="0.5" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="{TemplateBinding Foreground}" />
+                  <Rectangle Canvas.Left="6.1" Canvas.Top="0.5" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="{TemplateBinding Foreground}" />
+                  <Rectangle Canvas.Left="0.5" Canvas.Top="6.1" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="{TemplateBinding Foreground}" />
+                  <Rectangle Canvas.Left="6.1" Canvas.Top="6.1" Width="4.4" Height="4.4" RadiusX="1.0" RadiusY="1.0" Fill="{TemplateBinding Foreground}" />
+                </Canvas>
+              </Grid>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="MicroCenterRestoreBorder" Property="Background" Value="#F7DA83" />
+                <Setter TargetName="MicroCenterRestoreBorder" Property="Background" Value="#FFE07A" />
+                <Setter TargetName="MicroCenterRestoreBorder" Property="BorderBrush" Value="#FFF8D6" />
+                <Setter TargetName="QuadHiddenIcon" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="QuadVisibleIcon" Property="Visibility" Value="Visible" />
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="MicroCenterRestoreBorder" Property="Background" Value="#D9AF3C" />
+                <Setter TargetName="MicroCenterRestoreBorder" Property="RenderTransform">
+                  <Setter.Value>
+                    <ScaleTransform ScaleX="0.93" ScaleY="0.93" />
+                  </Setter.Value>
+                </Setter>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.45" />
@@ -2112,9 +2131,11 @@
                         AutomationProperties.Name="ワークスペースフォルダを開く"
                         Style="{StaticResource SlotOpenFolderButtonStyle}" />
 
-                <Button Grid.Column="2"
+                <Button x:Name="SlotOpenGitHubButton"
+                        Grid.Column="2"
                         Tag="{Binding}"
                         Click="OpenSlotGitHubButton_Click"
+                        PreviewMouseRightButtonUp="OpenSlotGitHubButton_PreviewMouseRightButtonUp"
                         AutomationProperties.Name="GitHub のリポジトリページを開く"
                         Style="{StaticResource SlotOpenGitHubButtonStyle}">
                   <Path Data="{StaticResource GitHubMarkGeometry}"
@@ -2970,7 +2991,7 @@
       </Border>
     </Popup>
 
-    <!-- 標準表示の「AIアプリ ▾」押下時に表示する AI アプリ起動ポップオーバー（CLI ポップオーバーと統一デザイン）。
+    <!-- 標準表示・縮小表示の「AIアプリ ▾」押下時に表示する AI アプリ起動ポップオーバー（CLI ポップオーバーと統一デザイン）。
          StaysOpen=True にして再クリックでの確実なトグル開閉と、欄外クリック時の誤フォーカス防止を実現する。 -->
     <Popup x:Name="StandardAiAppsPopup"
            Placement="Top"
@@ -3281,8 +3302,8 @@
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="3" />
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
@@ -3293,53 +3314,38 @@
                         Grid.Column="0"
                         Content="{Binding Slots[0]}"
                         ContentTemplate="{StaticResource CompactSlotTemplate}"
-                        Margin="0,0,3,3" />
+                        Margin="0,0,0,3" />
         <ContentControl Grid.Row="0"
-                        Grid.Column="1"
+                        Grid.Column="2"
                         Content="{Binding Slots[1]}"
                         ContentTemplate="{StaticResource CompactSlotTemplate}"
-                        Margin="0,0,3,3" />
+                        Margin="0,0,0,3" />
         <ContentControl Grid.Row="1"
                         Grid.Column="0"
                         Content="{Binding Slots[2]}"
                         ContentTemplate="{StaticResource CompactSlotTemplate}"
-                        Margin="0,0,3,0" />
+                        Margin="0" />
         <ContentControl Grid.Row="1"
-                        Grid.Column="1"
+                        Grid.Column="2"
                         Content="{Binding Slots[3]}"
                         ContentTemplate="{StaticResource CompactSlotTemplate}"
-                        Margin="0,0,3,0" />
+                        Margin="0" />
 
         <Button x:Name="CompactVisibilityButton"
                 Grid.Row="0"
                 Grid.RowSpan="2"
                 Grid.Column="0"
-                Grid.ColumnSpan="2"
-                Width="22"
-                Height="22"
+                Grid.ColumnSpan="3"
+                Width="25"
+                Height="25"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Panel.ZIndex="2"
-                Content="非"
-                ToolTip="管理中ウィンドウを非表示"
+                AutomationProperties.Name="管理中ウィンドウを非表示"
+                ToolTip="管理中ウィンドウを非表示（右クリックで一括起動・すべて閉じる）"
                 Click="CompactVisibilityButton_Click"
+                PreviewMouseRightButtonUp="CompactVisibilityButton_PreviewMouseRightButtonUp"
                 Style="{StaticResource MicroCenterButtonStyle}" />
-
-        <Button Grid.Row="0"
-                Grid.Column="2"
-                Content="前"
-                ToolTip="管理中ウィンドウを最前面にする"
-                AutomationProperties.Name="管理中ウィンドウを最前面にする"
-                Click="PinAllTopButton_Click"
-                Style="{StaticResource CompactBarActionButtonStyle}"
-                Margin="0,0,0,3" />
-        <Button Grid.Row="1"
-                Grid.Column="2"
-                Content="背"
-                ToolTip="管理中ウィンドウを最背面にする"
-                AutomationProperties.Name="管理中ウィンドウを最背面にする"
-                Click="SendAllBackButton_Click"
-                Style="{StaticResource CompactBarActionButtonStyle}" />
       </Grid>
     </Border>
 
@@ -3372,60 +3378,27 @@
                 Height="22"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Content="非"
+                AutomationProperties.Name="管理中ウィンドウを非表示"
                 ToolTip="管理中ウィンドウを非表示"
                 Click="MicroVisibilityButton_Click"
                 Style="{StaticResource MicroCenterButtonStyle}" />
       </Grid>
     </Border>
 
-    <!-- AI アプリ（左寄せ）・全ディスプレイ移動（標準のみ、控え一覧の左隣）・控え一覧の開閉ボタン（右端）の行。 -->
+    <!-- AI アプリ（左寄せ）・中央操作（縮小時は 前面 / 背面 / 画面移動、標準時は右寄せで 全ディスプレイ移動）・控え一覧の開閉ボタン（右端）の行。 -->
     <Grid x:Name="StoredPanelsRowGrid" Grid.Row="2" Margin="5,2,5,3">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition x:Name="StandardMonitorColumn" Width="*" />
         <ColumnDefinition x:Name="StoredOverviewColumn" Width="Auto" />
       </Grid.ColumnDefinitions>
-      <StackPanel x:Name="AuxiliaryApplicationsRow"
-                  Grid.Column="0"
-                  Orientation="Horizontal"
-                  HorizontalAlignment="Left"
-                  VerticalAlignment="Center"
-                  Margin="2,0,0,0">
-        <TextBlock Text="AIアプリ"
-                   VerticalAlignment="Center"
-                   Foreground="{StaticResource MutedTextBrush}"
-                   FontSize="12"
-                   FontWeight="SemiBold"
-                   Margin="0,0,6,0" />
-        <ItemsControl x:Name="AuxiliaryApplicationPanel"
-                      ItemsSource="{Binding AuxiliaryApplications}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Orientation="Horizontal" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemContainerStyle>
-            <Style TargetType="ContentPresenter">
-              <Setter Property="Margin" Value="3,0,0,0" />
-            </Style>
-          </ItemsControl.ItemContainerStyle>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate DataType="{x:Type models:LauncherApplication}">
-              <Button Content="{Binding ShortName}"
-                      Tag="{Binding}"
-                      Click="AuxiliaryApplicationButton_Click"
-                      Style="{StaticResource AuxiliaryApplicationButtonStyle}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
 
-      <!-- 標準表示用: AI アプリを 1 ボタンへ集約し、クリックでポップオーバー展開する（縮小表示は従来の横並び行を維持）。 -->
+      <!-- 標準表示・縮小表示共通: AI アプリを 1 ボタンへ集約し、クリックでポップオーバー展開する。 -->
       <Button x:Name="StandardAiAppsPickerButton"
               Grid.Column="0"
               Height="28"
               MinHeight="28"
+              MinWidth="0"
               Width="116"
               Padding="10,0,8,0"
               HorizontalAlignment="Left"
@@ -3437,16 +3410,19 @@
         <StackPanel Orientation="Horizontal"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center">
-          <TextBlock Text="✦"
+          <TextBlock x:Name="StandardAiAppsIcon"
+                     Text="✦"
                      FontSize="11"
                      Foreground="{StaticResource AccentBrush}"
                      VerticalAlignment="Center"
                      Margin="0,0,5,0" />
-          <TextBlock Text="AIアプリ"
+          <TextBlock x:Name="StandardAiAppsText"
+                     Text="AIアプリ"
                      FontSize="12"
                      FontWeight="SemiBold"
                      VerticalAlignment="Center" />
-          <TextBlock Text="&#xE70D;"
+          <TextBlock x:Name="StandardAiAppsChevron"
+                     Text="&#xE70D;"
                      FontFamily="Segoe MDL2 Assets"
                      FontSize="9"
                      Opacity="0.85"
@@ -3455,33 +3431,104 @@
         </StackPanel>
       </Button>
 
-      <!-- 全ディスプレイ移動（標準表示のみ）：控え一覧のすぐ左隣に並べ、下段の一括起動ボタンの横幅を確保する。 -->
-      <Button x:Name="ToggleMonitorButton"
-              Grid.Column="1"
-              Height="28"
-              MinHeight="28"
-              Width="128"
-              Padding="6,2"
-              Margin="8,0,6,0"
-              HorizontalAlignment="Right"
-              VerticalAlignment="Center"
-              ToolTip="全パネルをまとめて次のディスプレイへ移動します"
-              AutomationProperties.Name="全ディスプレイ移動"
-              Click="ToggleMonitorButton_Click"
-              Style="{StaticResource BarButton}">
-        <StackPanel Orientation="Horizontal"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-          <TextBlock Text="&#xE7F4;"
-                     FontFamily="Segoe MDL2 Assets"
-                     FontSize="12"
-                     VerticalAlignment="Center"
-                     Margin="0,1,4,0" />
-          <TextBlock Text="全ディスプレイ移動"
-                     FontSize="11.5"
-                     VerticalAlignment="Center" />
-        </StackPanel>
-      </Button>
+      <!-- 中央操作行: 標準表示では右寄せで「全ディスプレイ移動」のみ表示。縮小表示では「前面」「背面」「画面移動」を 1 行に並べる。 -->
+      <Grid x:Name="CompactAndMonitorActionsGrid"
+            Grid.Column="1"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition x:Name="CompactTopmostColumn" Width="0" />
+          <ColumnDefinition x:Name="CompactTopmostGapColumn" Width="0" />
+          <ColumnDefinition x:Name="CompactBackmostColumn" Width="0" />
+          <ColumnDefinition x:Name="CompactBackmostGapColumn" Width="0" />
+          <ColumnDefinition x:Name="MonitorActionColumn" Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Button x:Name="CompactTopmostButton"
+                Grid.Column="0"
+                Visibility="Collapsed"
+                Height="23"
+                MinHeight="0"
+                MinWidth="0"
+                Padding="4,0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center"
+                ToolTip="管理中ウィンドウを最前面にします"
+                AutomationProperties.Name="管理中ウィンドウを最前面にする"
+                Click="PinAllTopButton_Click"
+                Style="{StaticResource BarButton}">
+          <StackPanel Orientation="Horizontal"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center">
+            <TextBlock Text="&#xE74A;"
+                       FontFamily="Segoe MDL2 Assets"
+                       FontSize="10"
+                       VerticalAlignment="Center"
+                       Margin="0,1,3,0" />
+            <TextBlock Text="前面"
+                       FontSize="11"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button x:Name="CompactBackmostButton"
+                Grid.Column="2"
+                Visibility="Collapsed"
+                Height="23"
+                MinHeight="0"
+                MinWidth="0"
+                Padding="4,0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center"
+                ToolTip="管理中ウィンドウを最背面にします"
+                AutomationProperties.Name="管理中ウィンドウを最背面にする"
+                Click="SendAllBackButton_Click"
+                Style="{StaticResource BarButton}">
+          <StackPanel Orientation="Horizontal"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center">
+            <TextBlock Text="&#xE74B;"
+                       FontFamily="Segoe MDL2 Assets"
+                       FontSize="10"
+                       VerticalAlignment="Center"
+                       Margin="0,1,3,0" />
+            <TextBlock Text="背面"
+                       FontSize="11"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <!-- 全ディスプレイ移動（標準表示は「全ディスプレイ移動」、縮小表示は「画面移動」）：控え一覧のすぐ左隣に配置する。 -->
+        <Button x:Name="ToggleMonitorButton"
+                Grid.Column="4"
+                Height="28"
+                MinHeight="28"
+                MinWidth="0"
+                Width="128"
+                Padding="6,2"
+                Margin="8,0,6,0"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                ToolTip="全パネルをまとめて次のディスプレイへ移動します"
+                AutomationProperties.Name="全ディスプレイ移動"
+                Click="ToggleMonitorButton_Click"
+                Style="{StaticResource BarButton}">
+          <StackPanel Orientation="Horizontal"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center">
+            <TextBlock x:Name="ToggleMonitorButtonIcon"
+                       Text="&#xE7F4;"
+                       FontFamily="Segoe MDL2 Assets"
+                       FontSize="12"
+                       VerticalAlignment="Center"
+                       Margin="0,1,4,0" />
+            <TextBlock x:Name="ToggleMonitorButtonText"
+                       Text="全ディスプレイ移動"
+                       FontSize="11.5"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Grid>
 
       <!-- 控え一覧をパネルの横へ引き出す／しまうボタン。矢印は一覧が出る側を向き、開いている間は戻る向きになる。 -->
       <Button x:Name="StoredOverviewToggleButton"

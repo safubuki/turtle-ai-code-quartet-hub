@@ -293,21 +293,96 @@ internal static class SystemMonitorAndCardTitleTests
                 && (string?)e.Attribute("Property") == "local:SlotAssignTarget.IsArmed")
             && compactSlotTemplate.Descendants().Any(e => (string?)e.Attribute(x + "Name") == "CompactSlotAssignPill"),
             "CompactSlotTemplate");
-        // 控え一覧の開閉ボタンは標準・縮小で共通の 1 つ。AI アプリ（左）と同じ行の右端（Grid.Column=1）に置く。
+        // 控え一覧の開閉ボタンは標準・縮小で共通の 1 つ。AI アプリボタン（左端列）と同じ行の右端（Grid.Column=2）に置く。
         var overviewToggleButton = root.Descendants()
             .FirstOrDefault(e => (string?)e.Attribute(x + "Name") == "StoredOverviewToggleButton");
-        var auxiliaryRow = root.Descendants()
+        var legacyAuxRow = root.Descendants()
             .FirstOrDefault(e => (string?)e.Attribute(x + "Name") == "AuxiliaryApplicationsRow");
         Check(
             failures,
-            "控え一覧の開閉ボタンが AI アプリの右側（右端列）にあり、一覧を開くこと",
+            "控え一覧の開閉ボタンが AI アプリボタンの右側（右端列）にあり、旧横並び AuxiliaryApplicationsRow が撤去されていること",
             overviewToggleButton is not null
             && (string?)overviewToggleButton.Attribute("Click") == "StoredOverviewButton_Click"
             && (string?)overviewToggleButton.Attribute("Grid.Column") == "2"
             && overviewToggleButton.Parent is not null
-            && ReferenceEquals(overviewToggleButton.Parent, auxiliaryRow?.Parent)
-            && (string?)auxiliaryRow?.Attribute("HorizontalAlignment") == "Left",
-            overviewToggleButton?.ToString() ?? "null");
+            && ReferenceEquals(overviewToggleButton.Parent, aiAppsButtonInStoredRow?.Parent)
+            && (string?)aiAppsButtonInStoredRow?.Attribute("HorizontalAlignment") == "Left"
+            && legacyAuxRow is null,
+            $"overview={overviewToggleButton is not null}, aiBtn={aiAppsButtonInStoredRow is not null}, legacyAuxRow={legacyAuxRow is not null}");
+
+        // 2c. 縮小表示：CompactBarPanel 右側の「前」「背」ボタンを廃止して 2 列構成にし、
+        //     下段 StoredPanelsRowGrid に AIアプリ（ポップオーバー）・前面・背面・ディスプレイ移動・控え一覧を配置すること
+        var compactBarPanel = root.Descendants()
+            .FirstOrDefault(e => (string?)e.Attribute(x + "Name") == "CompactBarPanel");
+        var compactBarGrid = compactBarPanel?.Elements().FirstOrDefault(e => e.Name.LocalName == "Grid");
+        var compactBarCols = compactBarGrid?.Element(compactBarGrid.Name.Namespace + "Grid.ColumnDefinitions")?
+            .Elements().Select(c => (string?)c.Attribute("Width")).ToList() ?? [];
+        var compactBarHasSideLayerButtons = compactBarPanel?.Descendants()
+            .Any(e => e.Name.LocalName == "Button"
+                && ((string?)e.Attribute("Click") == "PinAllTopButton_Click"
+                    || (string?)e.Attribute("Click") == "SendAllBackButton_Click")) == true;
+        var compactTopmostButton = storedRowGrid?.Descendants()
+            .FirstOrDefault(e => (string?)e.Attribute(x + "Name") == "CompactTopmostButton");
+        var compactBackmostButton = storedRowGrid?.Descendants()
+            .FirstOrDefault(e => (string?)e.Attribute(x + "Name") == "CompactBackmostButton");
+        var mainWindowCsPath = Path.Combine(Path.GetDirectoryName(xamlPath)!, "MainWindow.xaml.cs");
+        var mainWindowCsText = File.Exists(mainWindowCsPath) ? File.ReadAllText(mainWindowCsPath) : string.Empty;
+        Check(
+            failures,
+            "縮小表示の右側「前」「背」を廃止（2列化・幅403へ縮小）し、下段にAIアプリ・前面・背面・ディスプレイ移動・控え一覧を配置していること",
+            compactBarPanel is not null
+            && compactBarCols.SequenceEqual(["*", "3", "*"])
+            && !compactBarHasSideLayerButtons
+            && compactTopmostButton is not null
+            && (string?)compactTopmostButton.Attribute("Click") == "PinAllTopButton_Click"
+            && compactBackmostButton is not null
+            && (string?)compactBackmostButton.Attribute("Click") == "SendAllBackButton_Click"
+            && monitorInStoredRow is not null
+            && (string?)monitorInStoredRow.Attribute("Click") == "ToggleMonitorButton_Click"
+            && mainWindowCsText.Contains("CompactWindowMinWidth = 403;", StringComparison.Ordinal),
+            $"cols=[{string.Join(",", compactBarCols)}], sideLayer={compactBarHasSideLayerButtons}, top={compactTopmostButton is not null}, back={compactBackmostButton is not null}, minWidth403={mainWindowCsText.Contains("CompactWindowMinWidth = 403;", StringComparison.Ordinal)}");
+
+        // 2d. 縮小表示の中央「非／表」ボタン（CompactVisibilityButton）が 25x25 に拡大され、
+        //     右クリックで極小表示と同じ一括起動・すべて閉じるメニューを開くこと
+        var compactCenterBtn = compactBarPanel?.Descendants()
+            .FirstOrDefault(e => (string?)e.Attribute(x + "Name") == "CompactVisibilityButton");
+        var slotMenuCsPath = Path.Combine(Path.GetDirectoryName(xamlPath)!, "MainWindow.SlotContextMenu.cs");
+        var slotMenuCsText = File.Exists(slotMenuCsPath) ? File.ReadAllText(slotMenuCsPath) : string.Empty;
+        var microCenterStyle = root.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Style" && (string?)e.Attribute(x + "Key") == "MicroCenterButtonStyle");
+        var microCenterRestoreStyle = root.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Style" && (string?)e.Attribute(x + "Key") == "MicroCenterRestoreButtonStyle");
+        var microDialCsPath = Path.Combine(Path.GetDirectoryName(xamlPath)!, "Services", "MicroDialWindow.cs");
+        var microDialCsText = File.Exists(microDialCsPath) ? File.ReadAllText(microDialCsPath) : string.Empty;
+        Check(
+            failures,
+            "縮小・極小の中央ボタンが 25x25（縮小）・右クリック一括メニュー結線・案2の4タイル＋ホバー予告アイコンになっていること",
+            compactCenterBtn is not null
+            && (string?)compactCenterBtn.Attribute("Width") == "25"
+            && (string?)compactCenterBtn.Attribute("Height") == "25"
+            && (string?)compactCenterBtn.Attribute("PreviewMouseRightButtonUp") == "CompactVisibilityButton_PreviewMouseRightButtonUp"
+            && slotMenuCsText.Contains("BuildCompactCenterContextMenu()", StringComparison.Ordinal)
+            && slotMenuCsText.Contains("AddMicroBulkActionMenuItems(menu);", StringComparison.Ordinal)
+            && microCenterStyle?.Descendants().Any(e => (string?)e.Attribute(x + "Name") == "QuadVisibleIcon") == true
+            && microCenterStyle?.Descendants().Any(e => (string?)e.Attribute(x + "Name") == "QuadHiddenIcon") == true
+            && microCenterRestoreStyle?.Descendants().Any(e => (string?)e.Attribute(x + "Name") == "QuadVisibleIcon") == true
+            && microCenterRestoreStyle?.Descendants().Any(e => (string?)e.Attribute(x + "Name") == "QuadHiddenIcon") == true
+            && microDialCsText.Contains("BuildCenterQuadIcons()", StringComparison.Ordinal)
+            && microDialCsText.Contains("UpdateCenterVisibilityVisual()", StringComparison.Ordinal),
+            $"w={(string?)compactCenterBtn?.Attribute("Width")}, h={(string?)compactCenterBtn?.Attribute("Height")}, rmb={(string?)compactCenterBtn?.Attribute("PreviewMouseRightButtonUp")}");
+
+        // 2e. GitHub ボタン右クリックメニュー（標準）と「GitHub を開く」子メニュー（縮小・極小・控え）の構成確認
+        var standardGitHubButton = standardSlotTemplate?.Descendants()
+            .FirstOrDefault(e => (string?)e.Attribute(x + "Name") == "SlotOpenGitHubButton");
+        Check(
+            failures,
+            "標準表示の GitHub ボタンに右クリックメニューが結線され、縮小・極小の「GitHub を開く」が子メニュー化されていること",
+            standardGitHubButton is not null
+            && (string?)standardGitHubButton.Attribute("Click") == "OpenSlotGitHubButton_Click"
+            && (string?)standardGitHubButton.Attribute("PreviewMouseRightButtonUp") == "OpenSlotGitHubButton_PreviewMouseRightButtonUp"
+            && slotMenuCsText.Contains("BuildSlotGitHubContextMenu(WindowSlot slot)", StringComparison.Ordinal)
+            && slotMenuCsText.Contains("CreateGitHubRepositorySubmenu(", StringComparison.Ordinal),
+            $"ghBtn={standardGitHubButton is not null}, rmb={(string?)standardGitHubButton?.Attribute("PreviewMouseRightButtonUp")}");
 
         // 3. TitleBarButtonsPanel で SystemMonitorButton → DownloadsFolderButton → PullRequestInboxButton → SettingsButton の順に並ぶこと
         var titleBarButtonsPanel = root.Descendants()

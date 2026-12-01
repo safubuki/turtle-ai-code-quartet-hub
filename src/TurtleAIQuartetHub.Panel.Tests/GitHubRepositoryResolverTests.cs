@@ -74,6 +74,20 @@ internal static class GitHubRepositoryResolverTests
             slot.Path = string.Empty;
             Check("スロットのパスを消すと無効になる", !slot.CanOpenGitHub, failures);
         }, failures);
+
+        // リポジトリの各ページ（Code / Issues / Pull Requests / Actions / Projects / Settings）URL 組み立て
+        const string repoUrl = "https://github.com/owner/repo";
+        Check("Code セクション URL", GitHubRepositoryResolver.BuildSectionUrl(repoUrl, GitHubRepositorySection.Code) == "https://github.com/owner/repo", failures);
+        Check("Issues セクション URL", GitHubRepositoryResolver.BuildSectionUrl(repoUrl, GitHubRepositorySection.Issues) == "https://github.com/owner/repo/issues", failures);
+        Check("Pull Requests セクション URL", GitHubRepositoryResolver.BuildSectionUrl(repoUrl, GitHubRepositorySection.PullRequests) == "https://github.com/owner/repo/pulls", failures);
+        Check("Actions セクション URL", GitHubRepositoryResolver.BuildSectionUrl(repoUrl, GitHubRepositorySection.Actions) == "https://github.com/owner/repo/actions", failures);
+        Check("Projects セクション URL", GitHubRepositoryResolver.BuildSectionUrl(repoUrl, GitHubRepositorySection.Projects) == "https://github.com/owner/repo/projects", failures);
+        Check("Settings セクション URL", GitHubRepositoryResolver.BuildSectionUrl(repoUrl, GitHubRepositorySection.Settings) == "https://github.com/owner/repo/settings", failures);
+        Check("末尾スラッシュ付き URL でも二重スラッシュにならない", GitHubRepositoryResolver.BuildSectionUrl("https://github.com/owner/repo/", GitHubRepositorySection.Issues) == "https://github.com/owner/repo/issues", failures);
+        Check("空 URL は空文字を返す", GitHubRepositoryResolver.BuildSectionUrl("", GitHubRepositorySection.Issues) == string.Empty, failures);
+        Check("サブページ定義が 5 項目（Issues/Pull Requests/Actions/Projects/Settings）の順であること",
+            GitHubRepositoryResolver.SubPages.Select(p => p.Label).SequenceEqual(["Issues", "Pull Requests", "Actions", "Projects", "Settings"]),
+            failures);
     }
 
     private static void WriteConfig(string gitDirectory, string content)

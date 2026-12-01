@@ -1,6 +1,16 @@
-﻿using System.IO;
+using System.IO;
 
 namespace TurtleAIQuartetHub.Panel.Services;
+
+public enum GitHubRepositorySection
+{
+    Code,
+    Issues,
+    PullRequests,
+    Actions,
+    Projects,
+    Settings
+}
 
 /// <summary>
 /// ローカルのワークスペースから GitHub リポジトリの Web URL を求める。
@@ -13,6 +23,48 @@ public static class GitHubRepositoryResolver
     public readonly record struct Resolution(string WebUrl, string Message)
     {
         public bool IsResolved => !string.IsNullOrEmpty(WebUrl);
+    }
+
+    public readonly record struct RepositoryPageDefinition(
+        GitHubRepositorySection Section,
+        string Label,
+        string PathSuffix);
+
+    public static IReadOnlyList<RepositoryPageDefinition> SubPages { get; } =
+    [
+        new(GitHubRepositorySection.Issues, "Issues", "issues"),
+        new(GitHubRepositorySection.PullRequests, "Pull Requests", "pulls"),
+        new(GitHubRepositorySection.Actions, "Actions", "actions"),
+        new(GitHubRepositorySection.Projects, "Projects", "projects"),
+        new(GitHubRepositorySection.Settings, "Settings", "settings")
+    ];
+
+    /// <summary>
+    /// リポジトリのベース Web URL から、Code / Issues / Pull Requests / Actions / Projects / Settings の URL を組み立てる。
+    /// </summary>
+    public static string BuildSectionUrl(string? repositoryWebUrl, GitHubRepositorySection section)
+    {
+        if (string.IsNullOrWhiteSpace(repositoryWebUrl))
+        {
+            return string.Empty;
+        }
+
+        var baseUrl = repositoryWebUrl.Trim().TrimEnd('/');
+        if (baseUrl.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return section switch
+        {
+            GitHubRepositorySection.Code => baseUrl,
+            GitHubRepositorySection.Issues => $"{baseUrl}/issues",
+            GitHubRepositorySection.PullRequests => $"{baseUrl}/pulls",
+            GitHubRepositorySection.Actions => $"{baseUrl}/actions",
+            GitHubRepositorySection.Projects => $"{baseUrl}/projects",
+            GitHubRepositorySection.Settings => $"{baseUrl}/settings",
+            _ => baseUrl
+        };
     }
 
     /// <summary>

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using TurtleAIQuartetHub.Panel.Models;
+using TurtleAIQuartetHub.Panel.Services;
 
 namespace TurtleAIQuartetHub.Panel;
 
@@ -49,6 +50,151 @@ public partial class MainWindow
         PopulateSlotContextMenuItems(menu, slot, card, includePowerAction: false);
         return menu;
     }
+
+    // 縮小表示の中央「非／表」ボタンの右クリックメニュー。
+    // 極小表示の中央ボタンと同じ「一括起動（Launch Quartet）」「すべて閉じる...」を表示する。
+    private void CompactVisibilityButton_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement button)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (_isBusy || IsStoredAssignArmed)
+        {
+            return;
+        }
+
+        CloseSlotCliPickerPopup();
+        SuppressFocusedSlotReassertForPanelInput();
+        var menu = BuildCompactCenterContextMenu();
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
+    }
+
+    internal ContextMenu BuildCompactCenterContextMenu()
+    {
+        var menu = new ContextMenu();
+        if (TryFindResource("PanelContextMenuStyle") is Style style)
+        {
+            menu.Style = style;
+        }
+
+        AddMicroBulkActionMenuItems(menu);
+        return menu;
+    }
+
+    // 標準表示の GitHub ボタン右クリックメニュー。
+    // 左クリックはデフォルトの Code を開き、右クリックでは Code に加えて Issues / Pull Requests / Actions / Projects / Settings へ直接アクセスできる。
+    private void OpenSlotGitHubButton_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: WindowSlot slot } button)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (_isBusy || IsStoredAssignArmed)
+        {
+            return;
+        }
+
+        CloseSlotCliPickerPopup();
+        SuppressFocusedSlotReassertForPanelInput();
+        slot.RefreshWorkspaceLinks();
+        if (!slot.CanOpenGitHub)
+        {
+            _statusStore.Message = slot.GitHubToolTip;
+            return;
+        }
+
+        var menu = BuildSlotGitHubContextMenu(slot);
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
+    }
+
+    internal ContextMenu BuildSlotGitHubContextMenu(WindowSlot slot)
+    {
+        var menu = new ContextMenu();
+        if (TryFindResource("PanelContextMenuStyle") is Style style)
+        {
+            menu.Style = style;
+        }
+
+        AddGitHubRepositoryMenuItems(
+            menu.Items,
+            slot.GitHubWebUrl,
+            slot.CanOpenGitHub,
+            section => OpenSlotGitHubPage(slot, section));
+        return menu;
+    }
+
+    // 縮小表示・極小表示・控え一覧の「GitHub を開く」サブメニュー。
+    // 子メニューに Code（デフォルト）＋ Issues / Pull Requests / Actions / Projects / Settings を並べる。
+    internal MenuItem CreateGitHubRepositorySubmenu(
+        bool canOpenGitHub,
+        string repositoryWebUrl,
+        string toolTip,
+        Action<GitHubRepositorySection> onOpenSection)
+    {
+        var submenu = new MenuItem
+        {
+            Header = "GitHub を開く",
+            Icon = CreateStoredMenuGitHubIcon(),
+            IsEnabled = canOpenGitHub,
+            ToolTip = toolTip
+        };
+        if (canOpenGitHub)
+        {
+            AddGitHubRepositoryMenuItems(submenu.Items, repositoryWebUrl, isEnabled: true, onOpenSection);
+        }
+
+        return submenu;
+    }
+
+    private void AddGitHubRepositoryMenuItems(
+        ItemCollection items,
+        string repositoryWebUrl,
+        bool isEnabled,
+        Action<GitHubRepositorySection> onOpenSection)
+    {
+        var codeUrl = GitHubRepositoryResolver.BuildSectionUrl(repositoryWebUrl, GitHubRepositorySection.Code);
+        var codeItem = CreateStoredMenuItem(
+            "Code",
+            CreateStoredMenuGlyphIcon("\uE943", StoredMenuIconBrush),
+            isEnabled,
+            () => onOpenSection(GitHubRepositorySection.Code));
+        codeItem.ToolTip = string.IsNullOrEmpty(codeUrl) ? null : $"GitHub で開く: {codeUrl}";
+        items.Add(codeItem);
+
+        items.Add(new Separator());
+
+        foreach (var page in GitHubRepositoryResolver.SubPages)
+        {
+            var section = page.Section;
+            var pageUrl = GitHubRepositoryResolver.BuildSectionUrl(repositoryWebUrl, section);
+            var item = CreateStoredMenuItem(
+                page.Label,
+                CreateGitHubSectionMenuIcon(section),
+                isEnabled,
+                () => onOpenSection(section));
+            item.ToolTip = string.IsNullOrEmpty(pageUrl) ? null : $"GitHub で開く: {pageUrl}";
+            items.Add(item);
+        }
+    }
+
+    private UIElement CreateGitHubSectionMenuIcon(GitHubRepositorySection section) => section switch
+    {
+        GitHubRepositorySection.Issues => CreateStoredMenuGlyphIcon("\uE946", StoredMenuIconBrush),
+        GitHubRepositorySection.PullRequests => CreateStoredMenuPullRequestIcon(),
+        GitHubRepositorySection.Actions => CreateStoredMenuGlyphIcon("\uE768", StoredMenuIconBrush),
+        GitHubRepositorySection.Projects => CreateStoredMenuGlyphIcon("\uE8A9", StoredMenuIconBrush),
+        GitHubRepositorySection.Settings => CreateStoredMenuGlyphIcon("\uE713", StoredMenuIconBrush),
+        _ => CreateStoredMenuGlyphIcon("\uE943", StoredMenuIconBrush)
+    };
 
     // 極小表示（円形オービット・ダイヤル）の右クリックメニュー。
     // 扇（スロット）上では先頭に「起動する／閉じる」を置き、続けて縮小表示と同じスロット操作一式を並べ、
@@ -213,12 +359,11 @@ public partial class MainWindow
         openFolderItem.ToolTip = slot.WorkspaceFolderToolTip;
         menu.Items.Add(openFolderItem);
 
-        var gitHubItem = CreateStoredMenuItem(
-            "GitHub を開く",
-            CreateStoredMenuGitHubIcon(),
+        var gitHubItem = CreateGitHubRepositorySubmenu(
             slot.CanOpenGitHub,
-            () => OpenSlotGitHubButton_Click(card, new RoutedEventArgs(MenuItem.ClickEvent, card)));
-        gitHubItem.ToolTip = slot.GitHubToolTip;
+            slot.GitHubWebUrl,
+            slot.GitHubToolTip,
+            section => OpenSlotGitHubPage(slot, section));
         menu.Items.Add(gitHubItem);
 
         var monitorCount = _windowArranger.GetMonitorCount();
