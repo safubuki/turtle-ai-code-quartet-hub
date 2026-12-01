@@ -18,7 +18,8 @@ namespace TurtleAIQuartetHub.Panel;
 public partial class MainWindow : Window
 {
     private const double CompactWindowMinHeight = 136;
-    private const double CompactWindowMinWidth = 430;
+    // 縮小表示の右側「前」「背」ボタン列（ボタン幅 24 + 隙間 3 = 27 DIP）を廃止して下段へ移設した分だけ横幅を詰める（430 - 27 = 403）。
+    private const double CompactWindowMinWidth = 403;
     private const double CompactWindowWidthScale = 0.64;
     private const double CompactPanelBorderThickness = 1.75;
     private const double MicroWindowSize = 116;
@@ -1578,6 +1579,12 @@ public partial class MainWindow : Window
 
     private void CompactSlotButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_suppressSlotCardMouseUpAfterPickerDismiss)
+        {
+            _suppressSlotCardMouseUpAfterPickerDismiss = false;
+            return;
+        }
+
         if (_isBusy || IsSlotFocusSuppressedByDrag() || sender is not FrameworkElement { Tag: WindowSlot slot })
         {
             return;
@@ -1696,8 +1703,9 @@ public partial class MainWindow : Window
 
     private int CountCloseAllTargets() => _statusStore.Slots.Count(slot => slot.WindowHandle != IntPtr.Zero);
 
-    // 極小表示（ダイヤル中央の右クリックメニュー）からの「すべて閉じる」。本体 MainWindow は cloak 中で
-    // 標準表示の確認オーバーレイ（CloseAllConfirmOverlay）が見えないため、終了確認と同じ単独カードで確認する。
+    // 極小表示・縮小表示（中央「非／表」ボタンの右クリックメニュー）からの「すべて閉じる」。
+    // 極小表示では本体が cloak 中、縮小表示では本体がスリム寸法で標準の CloseAllConfirmOverlay が収まらないため、
+    // 終了確認と同じ単独カードで確認する。
     private void RequestCloseAllFromMicroDial()
     {
         if (_isBusy)
@@ -2719,18 +2727,28 @@ public partial class MainWindow : Window
             return;
         }
 
+        OpenSlotGitHubPage(slot, GitHubRepositorySection.Code);
+    }
+
+    private void OpenSlotGitHubPage(WindowSlot slot, GitHubRepositorySection section)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
         // 開いたブラウザが 1 面フォーカス中のスロット裏へ押し戻されないよう再主張を一時抑止する。
         SuppressFocusedSlotReassertForPanelInput();
-        var webUrl = slot.GitHubWebUrl;
-        if (string.IsNullOrEmpty(webUrl))
+        var targetUrl = GitHubRepositoryResolver.BuildSectionUrl(slot.GitHubWebUrl, section);
+        if (string.IsNullOrEmpty(targetUrl))
         {
             _statusStore.Message = slot.GitHubToolTip;
             return;
         }
 
-        if (OpenInBrowser(webUrl))
+        if (OpenInBrowser(targetUrl))
         {
-            _statusStore.Message = $"スロット {slot.Name} の GitHub を開きました: {webUrl}";
+            _statusStore.Message = $"スロット {slot.Name} の GitHub を開きました: {targetUrl}";
         }
     }
 
@@ -4839,7 +4857,6 @@ public partial class MainWindow : Window
         MicroPanel.Visibility = isMicro ? Visibility.Visible : Visibility.Collapsed;
         // AI アプリと控え一覧の開閉ボタンの行。極小表示には置かない。
         StoredPanelsRowGrid.Visibility = isMicro ? Visibility.Collapsed : Visibility.Visible;
-        AuxiliaryApplicationPanel.Tag = mode.ToString();
         // 一覧はパネルの大きさと配置先（標準はカード全体、縮小はカード右端の案内）が変わるので、切り替えたら一度閉じて開き直す。
         CloseStoredOverview(animate: false);
         if (IsStoredPanelsAreaOpen)
@@ -4950,31 +4967,90 @@ public partial class MainWindow : Window
         StoredOverviewToggleButton.Height = IsCompactMode ? 23 : 28;
         // 標準表示は左に「AIアプリ ▾」1 ボタン、右に「全ディスプレイ移動（128）」＋隙間（6）＋「控え一覧（106）」＝計 240 DIP として、
         // 真下の大きな「一括起動」ボタン（約 240 DIP）と縦ラインを揃える。
-        // 縮小表示は従来の AI アプリ 3 ボタン直並べ＋残り幅いっぱいの「控え一覧」を維持する。
-        AuxiliaryApplicationsRow.Visibility = IsCompactMode ? Visibility.Visible : Visibility.Collapsed;
-        StandardAiAppsPickerButton.Visibility = IsStandardMode ? Visibility.Visible : Visibility.Collapsed;
-        ToggleMonitorButton.Visibility = IsStandardMode ? Visibility.Visible : Visibility.Collapsed;
+        // 縮小表示も同じ「AIアプリ ▾」ポップオーバーボタンを左端に置き、中央の空き領域へ「前面」「背面」「画面移動」、右端に「控え一覧 ›」を 1 行で配置する。
+        StandardAiAppsPickerButton.Visibility = isMicro ? Visibility.Collapsed : Visibility.Visible;
+        ToggleMonitorButton.Visibility = isMicro ? Visibility.Collapsed : Visibility.Visible;
+        CompactTopmostButton.Visibility = IsCompactMode ? Visibility.Visible : Visibility.Collapsed;
+        CompactBackmostButton.Visibility = IsCompactMode ? Visibility.Visible : Visibility.Collapsed;
+        StandardMonitorColumn.Width = new GridLength(1, GridUnitType.Star);
+        StoredOverviewColumn.Width = GridLength.Auto;
         if (IsCompactMode)
         {
-            StandardMonitorColumn.Width = new GridLength(0);
-            StoredOverviewColumn.Width = new GridLength(1, GridUnitType.Star);
+            StandardAiAppsPickerButton.Width = 84;
+            StandardAiAppsPickerButton.Height = 23;
+            StandardAiAppsPickerButton.MinHeight = 23;
+            StandardAiAppsPickerButton.Padding = new Thickness(5, 0, 5, 0);
+            StandardAiAppsIcon.FontSize = 10;
+            StandardAiAppsIcon.Margin = new Thickness(0, 0, 3, 0);
+            StandardAiAppsText.FontSize = 11;
+            StandardAiAppsChevron.FontSize = 8.5;
+            StandardAiAppsChevron.Margin = new Thickness(4, 1, 0, 0);
+
+            CompactAndMonitorActionsGrid.HorizontalAlignment = HorizontalAlignment.Stretch;
+            CompactAndMonitorActionsGrid.Margin = new Thickness(4, 0, 4, 0);
+            CompactTopmostColumn.Width = new GridLength(0.85, GridUnitType.Star);
+            CompactTopmostGapColumn.Width = new GridLength(4);
+            CompactBackmostColumn.Width = new GridLength(0.85, GridUnitType.Star);
+            CompactBackmostGapColumn.Width = new GridLength(4);
+            MonitorActionColumn.Width = new GridLength(1.25, GridUnitType.Star);
+
+            ToggleMonitorButton.ClearValue(WidthProperty);
+            ToggleMonitorButton.Height = 23;
+            ToggleMonitorButton.MinHeight = 0;
+            ToggleMonitorButton.Padding = new Thickness(4, 0, 4, 0);
+            ToggleMonitorButton.Margin = new Thickness(0);
+            ToggleMonitorButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+            ToggleMonitorButtonIcon.FontSize = 10.5;
+            ToggleMonitorButtonIcon.Margin = new Thickness(0, 1, 3, 0);
+            ToggleMonitorButtonText.Text = "画面移動";
+            ToggleMonitorButtonText.FontSize = 11;
+
             StoredOverviewToggleButton.ClearValue(WidthProperty);
-            StoredOverviewToggleButton.Margin = new Thickness(8, 0, 0, 0);
-            StoredOverviewToggleButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+            StoredOverviewToggleButton.Width = 84;
+            StoredOverviewToggleButton.Margin = new Thickness(0);
+            StoredOverviewToggleButton.HorizontalAlignment = HorizontalAlignment.Right;
         }
         else
         {
-            StandardMonitorColumn.Width = new GridLength(1, GridUnitType.Star);
-            StoredOverviewColumn.Width = GridLength.Auto;
+            StandardAiAppsPickerButton.Width = 116;
+            StandardAiAppsPickerButton.Height = 28;
+            StandardAiAppsPickerButton.MinHeight = 28;
+            StandardAiAppsPickerButton.Padding = new Thickness(10, 0, 8, 0);
+            StandardAiAppsIcon.FontSize = 11;
+            StandardAiAppsIcon.Margin = new Thickness(0, 0, 5, 0);
+            StandardAiAppsText.FontSize = 12;
+            StandardAiAppsChevron.FontSize = 9;
+            StandardAiAppsChevron.Margin = new Thickness(6, 1, 0, 0);
+
+            CompactAndMonitorActionsGrid.HorizontalAlignment = HorizontalAlignment.Right;
+            CompactAndMonitorActionsGrid.Margin = new Thickness(0);
+            CompactTopmostColumn.Width = new GridLength(0);
+            CompactTopmostGapColumn.Width = new GridLength(0);
+            CompactBackmostColumn.Width = new GridLength(0);
+            CompactBackmostGapColumn.Width = new GridLength(0);
+            MonitorActionColumn.Width = GridLength.Auto;
+
+            ToggleMonitorButton.ClearValue(WidthProperty);
+            ToggleMonitorButton.Width = 128;
+            ToggleMonitorButton.Height = 28;
+            ToggleMonitorButton.MinHeight = 28;
+            ToggleMonitorButton.Padding = new Thickness(6, 2, 6, 2);
+            ToggleMonitorButton.Margin = new Thickness(8, 0, 6, 0);
+            ToggleMonitorButton.HorizontalAlignment = HorizontalAlignment.Right;
+            ToggleMonitorButtonIcon.FontSize = 12;
+            ToggleMonitorButtonIcon.Margin = new Thickness(0, 1, 4, 0);
+            ToggleMonitorButtonText.Text = "全ディスプレイ移動";
+            ToggleMonitorButtonText.FontSize = 11.5;
+
             StoredOverviewToggleButton.ClearValue(WidthProperty);
             StoredOverviewToggleButton.Width = 106;
             StoredOverviewToggleButton.Margin = new Thickness(0);
             StoredOverviewToggleButton.HorizontalAlignment = HorizontalAlignment.Right;
         }
-        StoredOverviewToggleButton.Padding = IsCompactMode ? new Thickness(8, 0, 6, 0) : new Thickness(10, 0, 8, 0);
+        StoredOverviewToggleButton.Padding = IsCompactMode ? new Thickness(6, 0, 5, 0) : new Thickness(10, 0, 8, 0);
         StoredOverviewToggleText.Text = "控え一覧";
-        StoredOverviewToggleText.FontSize = IsCompactMode ? 11.5 : 12;
-        StoredOverviewToggleChevron.Margin = IsCompactMode ? new Thickness(6, 1, 0, 0) : new Thickness(8, 1, 0, 0);
+        StoredOverviewToggleText.FontSize = IsCompactMode ? 11 : 12;
+        StoredOverviewToggleChevron.Margin = IsCompactMode ? new Thickness(5, 1, 0, 0) : new Thickness(8, 1, 0, 0);
         DisplayModeButton.Visibility = isMicro ? Visibility.Collapsed : Visibility.Visible;
         MicroJumpButton.Visibility = IsStandardMode ? Visibility.Visible : Visibility.Collapsed;
         if (StandardJumpButton.Content is not Canvas)
@@ -6040,19 +6116,23 @@ public partial class MainWindow : Window
             ? "MicroCenterRestoreButtonStyle"
             : "MicroCenterButtonStyle");
 
+        var visibilityActionLabel = _areWindowsHidden
+            ? "管理中ウィンドウを再表示"
+            : "管理中ウィンドウを非表示";
+
         if (MicroVisibilityButton is not null)
         {
-            MicroVisibilityButton.Content = _areWindowsHidden ? "表" : "非";
             MicroVisibilityButton.Style = centerButtonStyle;
-            MicroVisibilityButton.ToolTip = _areWindowsHidden
-                ? "管理中ウィンドウを再表示"
-                : "管理中ウィンドウを非表示";
+            MicroVisibilityButton.ToolTip = visibilityActionLabel;
+            AutomationProperties.SetName(MicroVisibilityButton, visibilityActionLabel);
         }
 
         if (CompactVisibilityButton is not null)
         {
-            CompactVisibilityButton.Content = MicroVisibilityButton?.Content ?? (_areWindowsHidden ? "\u8868" : "\u975E");
-            CompactVisibilityButton.ToolTip = MicroVisibilityButton?.ToolTip;
+            CompactVisibilityButton.ToolTip = _areWindowsHidden
+                ? "管理中ウィンドウを再表示（右クリックで一括起動・すべて閉じる）"
+                : "管理中ウィンドウを非表示（右クリックで一括起動・すべて閉じる）";
+            AutomationProperties.SetName(CompactVisibilityButton, visibilityActionLabel);
             CompactVisibilityButton.Style = centerButtonStyle;
         }
 
@@ -7137,8 +7217,9 @@ public partial class MainWindow : Window
         DiskCleanupOverlay.IsEnabled = !busy;
         DiskCleanupConfirmOverlay.IsEnabled = !busy;
         VscodeProcessRecoveryConfirmOverlay.IsEnabled = !busy;
-        AuxiliaryApplicationPanel.IsEnabled = !busy;
         StandardAiAppsPickerButton.IsEnabled = !busy;
+        CompactTopmostButton.IsEnabled = !busy;
+        CompactBackmostButton.IsEnabled = !busy;
     }
 
     private void RefreshLaunchButtonAvailability()

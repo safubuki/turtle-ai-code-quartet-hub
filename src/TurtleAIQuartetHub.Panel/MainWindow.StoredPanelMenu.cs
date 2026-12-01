@@ -94,12 +94,11 @@ public partial class MainWindow
                 : "フォルダが登録されていません。";
         menu.Items.Add(openFolderItem);
 
-        var gitHubItem = CreateStoredMenuItem(
-            "GitHub を開く",
-            CreateStoredMenuGitHubIcon(),
+        var gitHubItem = CreateGitHubRepositorySubmenu(
             storedPanel.CanOpenGitHub,
-            () => OpenStoredPanelGitHub(storedPanel));
-        gitHubItem.ToolTip = storedPanel.GitHubToolTip;
+            storedPanel.GitHubWebUrl,
+            storedPanel.GitHubToolTip,
+            section => OpenStoredPanelGitHub(storedPanel, section));
         menu.Items.Add(gitHubItem);
 
         if (_statusStore.StoredPanelPages.FirstOrDefault(page => page.Slots.Contains(storedPanel)) is { } row)
@@ -267,6 +266,18 @@ public partial class MainWindow
         };
     }
 
+    private ShapePath CreateStoredMenuPullRequestIcon()
+    {
+        return new ShapePath
+        {
+            Data = TryFindResource("GitPullRequestGeometry") as Geometry,
+            Width = 13,
+            Height = 13,
+            Stretch = Stretch.Uniform,
+            Fill = StoredMenuIconBrush
+        };
+    }
+
     private void OpenStoredPanelFolder(StoredPanelSlot storedPanel)
     {
         SuppressFocusedSlotReassertForPanelInput();
@@ -294,19 +305,19 @@ public partial class MainWindow
         }
     }
 
-    private void OpenStoredPanelGitHub(StoredPanelSlot storedPanel)
+    private void OpenStoredPanelGitHub(StoredPanelSlot storedPanel, GitHubRepositorySection section = GitHubRepositorySection.Code)
     {
         SuppressFocusedSlotReassertForPanelInput();
-        var webUrl = storedPanel.GitHubWebUrl;
-        if (string.IsNullOrEmpty(webUrl))
+        var targetUrl = GitHubRepositoryResolver.BuildSectionUrl(storedPanel.GitHubWebUrl, section);
+        if (string.IsNullOrEmpty(targetUrl))
         {
             _statusStore.Message = storedPanel.GitHubToolTip;
             return;
         }
 
-        if (OpenInBrowser(webUrl))
+        if (OpenInBrowser(targetUrl))
         {
-            _statusStore.Message = $"{storedPanel.Label} の GitHub を開きました: {webUrl}";
+            _statusStore.Message = $"{storedPanel.Label} の GitHub を開きました: {targetUrl}";
         }
     }
 

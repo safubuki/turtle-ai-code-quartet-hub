@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -143,9 +144,13 @@ internal sealed class MicroDialWindow : Window
     private static readonly Brush KeyBadgeMissingBgBrush = CreateFrozenBrush(Color.FromRgb(0x1B, 0x21, 0x1E));
     private static readonly Brush KeyBadgeMissingBorderBrush = CreateFrozenBrush(Color.FromRgb(0x4A, 0x55, 0x50));
     private static readonly Brush CenterNormalBgBrush = CreateFrozenBrush(Color.FromRgb(0x10, 0x26, 0x1B));
+    private static readonly Brush CenterNormalHoverBgBrush = CreateFrozenBrush(Color.FromRgb(0x1D, 0x46, 0x30));
     private static readonly Brush CenterNormalFgBrush = CreateFrozenBrush(Color.FromRgb(0x7A, 0xE9, 0xAB));
+    private static readonly Brush CenterNormalHoverFgBrush = CreateFrozenBrush(Color.FromRgb(0xD8, 0xFF, 0xE6));
     private static readonly Brush CenterRestoreBgBrush = CreateFrozenBrush(Color.FromRgb(0xE6, 0xBF, 0x4E));
+    private static readonly Brush CenterRestoreHoverBgBrush = CreateFrozenBrush(Color.FromRgb(0xFF, 0xE0, 0x7A));
     private static readonly Brush CenterRestoreBorderBrush = CreateFrozenBrush(Color.FromRgb(0xFF, 0xF0, 0xB3));
+    private static readonly Brush CenterRestoreHoverBorderBrush = CreateFrozenBrush(Color.FromRgb(0xFF, 0xF8, 0xD6));
     private static readonly Brush CenterRestoreFgBrush = CreateFrozenBrush(Color.FromRgb(0x11, 0x16, 0x13));
     private static readonly Brush SatBgBrush = CreateFrozenBrush(Color.FromArgb(0xF0, 0x12, 0x18, 0x15));
     private static readonly Brush SatHoverBgBrush = CreateFrozenBrush(Color.FromRgb(0x1B, 0x3B, 0x2A));
@@ -193,7 +198,11 @@ internal sealed class MicroDialWindow : Window
     private readonly AiCardOrbitGlow _coreWorkingOrbitGlow;
     private readonly Button _centerVisibilityButton;
     private readonly Border _centerVisibilityBorder;
-    private readonly TextBlock _centerVisibilityText;
+    private readonly Viewbox _centerQuadVisibleIcon;
+    private readonly Viewbox _centerQuadHiddenIcon;
+    private readonly List<Shape> _centerVisibleIconShapes = [];
+    private readonly List<Shape> _centerHiddenIconShapes = [];
+    private bool _isCenterButtonHovered;
     private readonly Button _storedSatelliteButton;
     private readonly Border _storedSatelliteBorder;
     private readonly Button _auxAiSatelliteButton;
@@ -490,17 +499,16 @@ internal sealed class MicroDialWindow : Window
 
         _coreHost.Children.Add(sectorsCanvas);
 
-        // 中央の「非 / 表」丸ボタン
-        _centerVisibilityText = new TextBlock
+        // 中央の 4 画面表示／非表示トグル丸ボタン（案 2：普段は現在状態、ホバーで次動作を予告する 4 タイルアイコン）
+        (_centerQuadVisibleIcon, _centerQuadHiddenIcon) = BuildCenterQuadIcons();
+        var centerIconHost = new Grid
         {
-            Text = "非",
-            FontFamily = new FontFamily("Segoe UI"),
-            FontSize = 11.5,
-            FontWeight = FontWeights.Bold,
-            Foreground = CenterNormalFgBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
         };
+        centerIconHost.Children.Add(_centerQuadVisibleIcon);
+        centerIconHost.Children.Add(_centerQuadHiddenIcon);
         _centerVisibilityBorder = new Border
         {
             Width = CenterButtonDiameterDip,
@@ -509,7 +517,7 @@ internal sealed class MicroDialWindow : Window
             Background = CenterNormalBgBrush,
             BorderBrush = CoreActiveBorderBrush,
             BorderThickness = new Thickness(1.2),
-            Child = _centerVisibilityText
+            Child = centerIconHost
         };
         _centerVisibilityButton = new Button
         {
@@ -519,9 +527,20 @@ internal sealed class MicroDialWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
             Focusable = false,
-            ToolTip = "管理中ウィンドウを非表示",
+            ToolTip = "管理中ウィンドウを非表示（右クリックで一括起動・すべて閉じる）",
             Content = _centerVisibilityBorder,
             Template = CreatePlainButtonTemplate()
+        };
+        AutomationProperties.SetName(_centerVisibilityButton, "管理中ウィンドウを非表示");
+        _centerVisibilityButton.MouseEnter += (_, _) =>
+        {
+            _isCenterButtonHovered = true;
+            UpdateCenterVisibilityVisual();
+        };
+        _centerVisibilityButton.MouseLeave += (_, _) =>
+        {
+            _isCenterButtonHovered = false;
+            UpdateCenterVisibilityVisual();
         };
         _centerVisibilityButton.Click += (_, _) =>
         {
@@ -533,6 +552,7 @@ internal sealed class MicroDialWindow : Window
 
             _onToggleVisibility();
         };
+        UpdateCenterVisibilityVisual();
         _coreHost.Children.Add(_centerVisibilityButton);
 
         // 右クリックメニュー（扇上＝スロット操作＋透過・中央戻し、扇外＝透過・中央戻し）
@@ -647,13 +667,137 @@ internal sealed class MicroDialWindow : Window
     public void SetWindowsHiddenState(bool areWindowsHidden)
     {
         _areWindowsHidden = areWindowsHidden;
-        _centerVisibilityText.Text = areWindowsHidden ? "表" : "非";
-        _centerVisibilityText.Foreground = areWindowsHidden ? CenterRestoreFgBrush : CenterNormalFgBrush;
-        _centerVisibilityBorder.Background = areWindowsHidden ? CenterRestoreBgBrush : CenterNormalBgBrush;
-        _centerVisibilityBorder.BorderBrush = areWindowsHidden ? CenterRestoreBorderBrush : CoreActiveBorderBrush;
-        _centerVisibilityButton.ToolTip = areWindowsHidden
-            ? "管理中ウィンドウを再表示"
-            : "管理中ウィンドウを非表示";
+        UpdateCenterVisibilityVisual();
+    }
+
+    // 中央 4 タイルアイコン（表示中=点灯 4 タイル、非表示中=破線＋斜線 4 タイル）を構築する。
+    private (Viewbox VisibleIcon, Viewbox HiddenIcon) BuildCenterQuadIcons()
+    {
+        var visibleCanvas = new Canvas { Width = 20, Height = 20, IsHitTestVisible = false, UseLayoutRounding = false, SnapsToDevicePixels = false };
+        (double Left, double Top)[] visibleTiles =
+        [
+            (3.4, 3.4),
+            (11.3, 3.4),
+            (3.4, 11.3),
+            (11.3, 11.3)
+        ];
+        foreach (var (left, top) in visibleTiles)
+        {
+            var rect = new Rectangle
+            {
+                Width = 5.3,
+                Height = 5.3,
+                RadiusX = 1.2,
+                RadiusY = 1.2,
+                Fill = CenterNormalFgBrush,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(rect, left);
+            Canvas.SetTop(rect, top);
+            visibleCanvas.Children.Add(rect);
+            _centerVisibleIconShapes.Add(rect);
+        }
+
+        var hiddenCanvas = new Canvas { Width = 20, Height = 20, IsHitTestVisible = false, UseLayoutRounding = false, SnapsToDevicePixels = false };
+        (double Left, double Top)[] hiddenTiles =
+        [
+            (3.5, 3.5),
+            (11.3, 3.5),
+            (3.5, 11.3),
+            (11.3, 11.3)
+        ];
+        var dashArray = new DoubleCollection { 1.5, 1.2 };
+        dashArray.Freeze();
+        foreach (var (left, top) in hiddenTiles)
+        {
+            var rect = new Rectangle
+            {
+                Width = 5.2,
+                Height = 5.2,
+                RadiusX = 1.2,
+                RadiusY = 1.2,
+                Fill = Brushes.Transparent,
+                Stroke = CenterNormalFgBrush,
+                StrokeThickness = 1.4,
+                StrokeDashArray = dashArray,
+                Opacity = 0.72,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(rect, left);
+            Canvas.SetTop(rect, top);
+            hiddenCanvas.Children.Add(rect);
+            _centerHiddenIconShapes.Add(rect);
+        }
+
+        var slashGeometry = Geometry.Parse("M 3.2,16.8 L 16.8,3.2");
+        slashGeometry.Freeze();
+        var slash = new Path
+        {
+            Data = slashGeometry,
+            Stroke = CenterNormalFgBrush,
+            StrokeThickness = 1.85,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            IsHitTestVisible = false
+        };
+        hiddenCanvas.Children.Add(slash);
+        _centerHiddenIconShapes.Add(slash);
+
+        var visibleViewbox = new Viewbox
+        {
+            Width = 17,
+            Height = 17,
+            Stretch = Stretch.Uniform,
+            Child = visibleCanvas,
+            IsHitTestVisible = false
+        };
+        var hiddenViewbox = new Viewbox
+        {
+            Width = 17,
+            Height = 17,
+            Stretch = Stretch.Uniform,
+            Child = hiddenCanvas,
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false
+        };
+        return (visibleViewbox, hiddenViewbox);
+    }
+
+    // 状態表示＋ホバー予告: 普段は現在の状態（表示中=点灯4タイル / 非表示中=破線+斜線）、
+    // ホバー時だけ「押すと切り替わる次の状態」を予告表示する。
+    internal void UpdateCenterVisibilityVisual()
+    {
+        var showHiddenSymbol = _isCenterButtonHovered ? !_areWindowsHidden : _areWindowsHidden;
+        _centerQuadVisibleIcon.Visibility = showHiddenSymbol ? Visibility.Collapsed : Visibility.Visible;
+        _centerQuadHiddenIcon.Visibility = showHiddenSymbol ? Visibility.Visible : Visibility.Collapsed;
+
+        Brush fgBrush;
+        if (_areWindowsHidden)
+        {
+            fgBrush = CenterRestoreFgBrush;
+            _centerVisibilityBorder.Background = _isCenterButtonHovered ? CenterRestoreHoverBgBrush : CenterRestoreBgBrush;
+            _centerVisibilityBorder.BorderBrush = _isCenterButtonHovered ? CenterRestoreHoverBorderBrush : CenterRestoreBorderBrush;
+        }
+        else
+        {
+            fgBrush = _isCenterButtonHovered ? CenterNormalHoverFgBrush : CenterNormalFgBrush;
+            _centerVisibilityBorder.Background = _isCenterButtonHovered ? CenterNormalHoverBgBrush : CenterNormalBgBrush;
+            _centerVisibilityBorder.BorderBrush = CoreActiveBorderBrush;
+        }
+
+        foreach (var shape in _centerVisibleIconShapes)
+        {
+            shape.Fill = fgBrush;
+        }
+
+        foreach (var shape in _centerHiddenIconShapes)
+        {
+            shape.Stroke = fgBrush;
+        }
+
+        var actionLabel = _areWindowsHidden ? "管理中ウィンドウを再表示" : "管理中ウィンドウを非表示";
+        AutomationProperties.SetName(_centerVisibilityButton, actionLabel);
+        _centerVisibilityButton.ToolTip = $"{actionLabel}（右クリックで一括起動・すべて閉じる）";
     }
 
     public void SetPullRequestBadge(bool isActive, string? toolTip)
@@ -679,6 +823,11 @@ internal sealed class MicroDialWindow : Window
             _isHovered = false;
             _hoveredSectorIndex = null;
             _wheelSelectActive = false;
+            if (_isCenterButtonHovered)
+            {
+                _isCenterButtonHovered = false;
+                UpdateCenterVisibilityVisual();
+            }
             if (_isExpanded)
             {
                 SetExpandedState(false, animate: true);

@@ -345,3 +345,15 @@
 - 特に、ブラウザを操作していた直後・極小表示（`WS_EX_NOACTIVATE`）から押した直後など、`panel.log` に `Foreground lock recovered via no-op SendInput` が出る経路で確認する（旧実装ではここで `AttachThreadInput` が走っていた）。
 - 2026-11-28 の前面化改善（ブラウザの背後に残らない・タスクバーが点滅しない）が維持されていること。
 - **確認結果**: `dotnet build` 警告 0・エラー 0。`ForegroundActivationTests` 6/6 件合格（新規：補助プロセスで最後の入力を奪った前面ロック状態でも `TryActivateForegroundWindow` が前面化できる／ソース検証で `AttachThreadInput(` の呼び出しが無いこと）。同じ実行で `FocusSwitchBackgroundRestoreTests` の 3 件（C の Topmost 帯昇格・盾の Z 順）が失敗したが、変更前のコードに戻しても同じ 3 件が失敗するため今回の修正とは無関係の既存の環境依存失敗。実際の日本語入力（チャット欄内で変換できるか）は `publish.bat` で配布版へ反映したあとに実機で確認する。
+
+## 縮小表示の AI アプリポップオーバー化・下段 5 ボタン化・横幅縮小（403 DIP）QA（2026-12-01 追加）
+- 縮小表示の左下 `✦ AIアプリ ▾` をクリックすると、標準表示と同じ `StandardAiAppsPopup` がパッと開き、再クリックで閉じ、ポップアップ内ボタンから AI アプリを起動でき、欄外（スロット A〜D 等）クリック時はポップアップが閉じるだけで背後のスロットへ誤フォーカスしないこと。
+- 縮小表示の `CompactBarPanel` 右側から「前」「背」ボタンが削除され、4 スロットが左右完全均等幅（`*, 3, *` 各 `181.00 DIP`）になり、ウィンドウ横幅が旧 `430 DIP` から 27 DIP 狭い `403 DIP` になっていること。
+- 下段 1 行に左から `✦ AIアプリ ▾`・`↑ 前面`・`↓ 背面`・`🖥 画面移動`・`控え一覧 ›` の 5 ボタンが高さ `23 DIP`・隙間 `4 DIP` 均一で収まり、左右端が上段 `CompactBarPanel` と揃い、100% / 125% / 150% DPI で文字見切れがないこと。標準表示（`616×392`）のレイアウト・機能に影響がないこと。
+- 中央ボタン（縮小 `CompactVisibilityButton` `25×25 DIP`・極小 `MicroDialWindow` `30×30 DIP`）が漢字「非／表」から **4 画面タイル・ベクターアイコン＋ホバー予告アクション**（表示中＝点灯 4 タイル／ホバーで破線＋斜線、非表示中＝警告イエロー＋破線＋斜線／ホバーで点灯 4 タイル）へ統一され、縮小表示で `停` ボタン・`B`/`D` バッジに被らず、右クリックで極小表示と同じ「一括起動（Launch Quartet）」「すべて閉じる...」メニュー（単独確認カード `AppExitConfirmWindow`）が開くこと。
+- **確認結果**: オフスクリーン WPF 実描画＆動作検証で、縮小サイズ `403.0×145.0 DIP`、タイトルバー隙間 `21.00 DIP`、スロット 4 枚すべて `181.00 DIP`、中央ボタン `25.00×25.00 DIP`（A/C の `停`・B/D バッジとの角丸表面クリアランス各 `1.26 DIP`・被り 0 件）、右クリックメニュー 2 項目一致、縮小・極小双方の 4 タイルアイコンの 4 状態（通常／通常ホバー／非表示／非表示ホバー）切替正常、下段 5 ボタンすべて高さ `23.00`・隙間 `4.00`・左右端 `15.00..388.00` 一致、100% / 125% / 150% で見切れ `0` 件、`StandardAiAppsPopup` の開閉トグル・内部クリック貫通・欄外クリック抑止すべて合格。`dotnet build -c Release` 警告 0・エラー 0、全回帰テスト 29 スイート **445/445 件合格**（`SystemMonitorAndCardTitleTests` 23/23、`MicroDialTests` 34/34 含む）。
+
+## GitHub リポジトリ各ページへの直接アクセスメニュー（標準右クリック・縮小／極小／控え子メニュー）QA（2026-12-02 追加）
+- 標準表示の GitHub ボタンを左クリックすると従来どおりリポジトリの Code（トップ）が開き、右クリックすると `Code` ＋ `Issues` / `Pull Requests` / `Actions` / `Projects` / `Settings` のメニューが開いて各ページへ直接アクセスできること（GitHub リポジトリ未設定スロットでは無効）。
+- 縮小表示・極小表示（および控え一覧）の右クリックメニュー内「GitHub を開く」にホバーすると子メニューが展開され、`Code` ＋ `Issues` / `Pull Requests` / `Actions` / `Projects` / `Settings` へ直接アクセスでき、ブラウザが 1 面フォーカス窓の裏に隠れないこと。
+- **確認結果**: `dotnet build -c Release` 警告 0・エラー 0、全回帰テスト 29 スイート **454/454 件合格**（`GitHubRepositoryResolverTests` 26/26、`SystemMonitorAndCardTitleTests` 23/23、`MicroDialTests` 34/34 含む）。実インスタンスの `BuildSlotGitHubContextMenu` / `BuildCompactSlotContextMenu` / `BuildMicroDialContextMenu` で 3 モードとも `Code | Issues | Pull Requests | Actions | Projects | Settings` が正しく生成されることを確認済み。
