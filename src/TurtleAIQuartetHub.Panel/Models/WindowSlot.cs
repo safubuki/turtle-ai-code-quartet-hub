@@ -586,6 +586,13 @@ public sealed class WindowSlot : INotifyPropertyChanged
 
     public AiActivityState AiActivity => AiTracker.State;
 
+    // 作業中の会話の数。カード枠の緑の光の筋を、会話 1 つにつき 1 本回す（AiCardOrbitGlow.SessionCount）。
+    // 完了の青の間も、まだ作業中の会話があればその数だけ回し続ける。
+    public int AiWorkingSessionCount => AiTracker.WorkingSessionCount;
+
+    // 作業中の会話が残っているか（停止ボタンを出す・完了の青の間も光の筋を回す）。
+    public bool HasAiWorkingSessions => AiTracker.HasWorkingSessions;
+
     // 時計の表示（例: 「12:05」）。表示だけで、時間で状態を変えることはしない。
     // 作業中は進み続け、完了したら止まった時計（そのタスクにかかった時間）を完了の青と一緒に見せ続ける。
     // フォーカス表示の切り替えで青と一緒に消え、次の指示で 0:00 から数え直す。それ以外は空。
@@ -598,8 +605,9 @@ public sealed class WindowSlot : INotifyPropertyChanged
 
     public string? AiElapsedToolTip => AiTracker.State switch
     {
-        AiActivityState.Working when AiTracker.WorkingSince is { } since =>
-            $"作業中の経過時間（{since.ToLocalTime():H:mm} から）。止まっているのに長く続くときは、停止ボタンで表示を止められます。",
+        AiActivityState.Working when AiTracker.WorkingSince is { } since => AiTracker.WorkingSessionCount > 1
+            ? $"作業中の経過時間（いちばん早く指示を出した会話の {since.ToLocalTime():H:mm} から。作業中の会話 {AiTracker.WorkingSessionCount} 件）。止まっているのに長く続くときは、停止ボタンで表示を止められます。"
+            : $"作業中の経過時間（{since.ToLocalTime():H:mm} から）。止まっているのに長く続くときは、停止ボタンで表示を止められます。",
         AiActivityState.Done when AiTracker.CompletedDuration is { } duration && AiTracker.CompletedAt is { } completedAt =>
             $"このタスクにかかった時間 {AiWorkingElapsed.Format(duration)}（{(completedAt - duration).ToLocalTime():H:mm} 開始、{completedAt.ToLocalTime():H:mm} 完了）。フォーカス表示を切り替えると消えます。",
         _ => null
@@ -613,8 +621,8 @@ public sealed class WindowSlot : INotifyPropertyChanged
     public string? AiActivityToolTip => AiTracker.State switch
     {
         AiActivityState.Working => string.IsNullOrEmpty(AiElapsedText)
-            ? $"{GetAiToolDisplayName(AiTracker.LastTool)} が作業中"
-            : $"{GetAiToolDisplayName(AiTracker.LastTool)} が作業中（{AiElapsedText}）",
+            ? $"{DescribeWorkingSessions()} が作業中"
+            : $"{DescribeWorkingSessions()} が作業中（{AiElapsedText}）",
         AiActivityState.Done => AiTracker.CompletedAt is { } completedAt
             ? AiTracker.CompletedDuration is { } duration
                 ? $"{GetAiToolDisplayName(AiTracker.LastTool)} の応答が完了（{completedAt.ToLocalTime():M/d H:mm}、かかった時間 {AiWorkingElapsed.Format(duration)}。{AiDoneDismissHint}）"
@@ -623,15 +631,32 @@ public sealed class WindowSlot : INotifyPropertyChanged
         _ => null
     };
 
-    // 完了の青を確認したあとの案内。同じウィンドウでまだ作業中の会話（別の AI や、あとから指示を出した会話）が
-    // 残っているときは、青が消えたあと緑の作業中に戻ることを伝える。
+    // 完了の青を確認したあとの案内。同じウィンドウでまだ作業中の会話（別の AI や、同じ AI の別の会話）が
+    // 残っているときは、緑の光の筋がその会話の分だけ回り続け、青が消えたあとも緑の作業中が続くことを伝える。
     private string AiDoneDismissHint => AiTracker.HasWorkingSessions
-        ? "このウィンドウではまだ作業中の会話があります。フォーカス表示を切り替えると、作業中の緑の表示に戻ります"
+        ? $"このウィンドウではまだ作業中の会話があります（{DescribeWorkingSessions()}。緑の光の筋 1 本が会話 1 つ）。フォーカス表示を切り替えると青だけが消え、作業中の緑の表示は続きます"
         : "フォーカス表示を切り替えると消えます";
+
+    // 作業中の会話を AI ごとにまとめた説明（例:「Claude Code（会話 2 件）・Codex」）。
+    private string DescribeWorkingSessions()
+    {
+        var counts = AiTracker.WorkingToolCounts;
+        if (counts.Count == 0)
+        {
+            return GetAiToolDisplayName(AiTracker.LastTool);
+        }
+
+        return string.Join("・", counts.Select(item => item.Count > 1
+            ? $"{GetAiToolDisplayName(item.Tool)}（会話 {item.Count} 件）"
+            : GetAiToolDisplayName(item.Tool)));
+    }
 
     public void NotifyAiActivityChanged()
     {
+        // 状態を先に知らせる（光の筋は「作業中なら最低 1 本」なので、数より先に状態が変わっても途切れない）。
         OnPropertyChanged(nameof(AiActivity));
+        OnPropertyChanged(nameof(AiWorkingSessionCount));
+        OnPropertyChanged(nameof(HasAiWorkingSessions));
         OnPropertyChanged(nameof(AiActivityToolTip));
         NotifyAiElapsedChanged();
     }

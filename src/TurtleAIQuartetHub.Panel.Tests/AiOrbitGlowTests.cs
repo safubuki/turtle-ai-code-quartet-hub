@@ -7,13 +7,15 @@ using TurtleAIQuartetHub.Panel.Models;
 // 作業中 LED 周回エフェクト（AiCardOrbitGlow）の枠線追従精度、境界クリップ防止、速度カーブの回帰を確認する。
 internal static class AiOrbitGlowTests
 {
-    public const int Count = 8;
+    public const int Count = 14;
 
     public static void Run(List<string> failures)
     {
         VerifyPerimeterCornerAccuracy(failures);
         VerifyMotionProfileAndPeriod(failures);
         RunOnStaThread(() => VerifyVisualBoundsAndStateTransitions(failures));
+        VerifyMultiTrailLengthBudget(failures);
+        RunOnStaThread(() => VerifyMultiTrailSessions(failures));
         VerifyXamlWiring(failures);
     }
 
@@ -167,6 +169,110 @@ internal static class AiOrbitGlowTests
             $"activeNonEmpty={activeNonEmpty}, clearedOnDone={clearedOnDone}");
     }
 
+    // 会話が複数のときは 1 本を短くし、光っている長さの合計を周長の半分までに抑える（1 本のときは従来どおり）。
+    private static void VerifyMultiTrailLengthBudget(List<string> failures)
+    {
+        var worst = 0.0;
+        var details = new List<string>();
+        foreach (var (label, width, height, cornerRadius) in new (string, double, double, double)[]
+                 {
+                     ("標準", 295, 169, 8),
+                     ("縮小", 180, 24, 7),
+                     ("極小", 48, 26, 6),
+                     ("極小ダイヤル", 115.8, 115.8, 57.9)
+                 })
+        {
+            var perimeter = AiCardOrbitGlow.CreatePerimeter(new Size(width, height), cornerRadius).Length;
+            for (var count = 2; count <= AiCardOrbitGlow.MaxTrails; count++)
+            {
+                var longest = AiCardOrbitGlow.ComputeTrailLength(perimeter, 1.0) * AiCardOrbitGlow.ComputeTrailLengthScale(perimeter, count);
+                var litFraction = longest * count / perimeter;
+                worst = Math.Max(worst, litFraction);
+                details.Add($"{label}x{count}={litFraction:F2}");
+            }
+        }
+
+        Check(
+            failures,
+            "複数の光の筋: 会話が増えるほど 1 本を短くし、光っている長さの合計を周長の半分以内に抑える（1 本は従来の長さ）",
+            worst <= 0.5 + 1e-9 && AiCardOrbitGlow.ComputeTrailLengthScale(915, 1) == 1.0,
+            string.Join(", ", details));
+    }
+
+    // 作業中の会話 1 つにつき 1 筋。筋の出し入れで、残りの筋の位置は変えない。完了の間も、まだ作業中の会話の筋は回り続ける。
+    private static void VerifyMultiTrailSessions(List<string> failures)
+    {
+        AiCardOrbitGlow CreateGlow(AiActivityState activity, int sessionCount)
+        {
+            var created = new AiCardOrbitGlow { CornerRadius = 8, Activity = activity, SessionCount = sessionCount };
+            created.Measure(new Size(295, 169));
+            created.Arrange(new Rect(0, 0, 295, 169));
+            created.SetStaticPhase(0.25);
+            created.SettleTrailsForTesting();
+            return created;
+        }
+
+        var compat = CreateGlow(AiActivityState.Working, 0);
+        var three = CreateGlow(AiActivityState.Working, 3);
+        var threeOffsets = three.ActiveTrailOffsets.OrderBy(offset => offset).ToList();
+        var evenlySpaced = threeOffsets.Count == 3
+            && Math.Abs(threeOffsets[1] - threeOffsets[0] - (1.0 / 3.0)) < 1e-9
+            && Math.Abs(threeOffsets[2] - threeOffsets[1] - (1.0 / 3.0)) < 1e-9;
+        var capped = CreateGlow(AiActivityState.Working, 9);
+        Check(
+            failures,
+            "複数の光の筋: 作業中の会話の数だけ筋を回し（数を渡さなければ 1 筋、上限 4 筋）、同時に出すときは等間隔に並べる",
+            compat.ActiveTrailCount == 1 && three.ActiveTrailCount == 3 && evenlySpaced
+            && capped.ActiveTrailCount == AiCardOrbitGlow.MaxTrails
+            && !three.GetVisualContentBounds().IsEmpty,
+            $"compat={compat.ActiveTrailCount}, three={three.ActiveTrailCount} [{string.Join(",", threeOffsets.Select(o => o.ToString("F3")))}], capped={capped.ActiveTrailCount}");
+
+        // 会話が終わった筋だけが消え、残りの筋は位置（位相のずれ）を変えずに回り続ける。
+        var shrinking = CreateGlow(AiActivityState.Working, 3);
+        var before = shrinking.ActiveTrailOffsets.ToList();
+        shrinking.SessionCount = 2;
+        var afterOffsets = shrinking.ActiveTrailOffsets.ToList();
+        var keptPositions = afterOffsets.Count == 2 && afterOffsets.All(offset => before.Any(b => Math.Abs(b - offset) < 1e-12));
+        Check(
+            failures,
+            "複数の光の筋: 会話が終わった筋だけがふわっと消え、残りの筋は位置を変えずに回り続ける",
+            keptPositions && shrinking.Visibility == Visibility.Visible,
+            $"before=[{string.Join(",", before)}], after=[{string.Join(",", afterOffsets)}]");
+
+        // あとから始まった会話の筋は、いま始点から走り出す位置に置く（ほかの筋と離れていれば）。
+        var growing = CreateGlow(AiActivityState.Working, 1);
+        growing.SetStaticPhase(0.40);
+        growing.SessionCount = 2;
+        var added = growing.ActiveTrailOffsets.Where(offset => Math.Abs(offset) > 1e-12).ToList();
+        var startsAtOrigin = added.Count == 1 && Math.Abs(AiCardOrbitGlow.CircularDistance(0.40 + added[0], 0.0)) < 1e-9;
+        var crowded = CreateGlow(AiActivityState.Working, 1);
+        crowded.SetStaticPhase(0.02);
+        crowded.SessionCount = 2;
+        var crowdedOffsets = crowded.ActiveTrailOffsets.ToList();
+        var placedInGap = crowdedOffsets.Count == 2
+            && Math.Abs(AiCardOrbitGlow.CircularDistance(crowdedOffsets[0], crowdedOffsets[1]) - 0.5) < 1e-9;
+        Check(
+            failures,
+            "複数の光の筋: 新しい会話の筋は始点から走り出し、ほかの筋と重なりそうなときはいちばん広い隙間に置く",
+            startsAtOrigin && placedInGap,
+            $"added=[{string.Join(",", added)}], crowded=[{string.Join(",", crowdedOffsets)}]");
+
+        // 完了（青）の間も、まだ作業中の会話の筋は位置を変えずに回り続け、作業中の会話が無ければ消える。
+        var doneWithWorking = CreateGlow(AiActivityState.Working, 2);
+        var workingOffsets = doneWithWorking.ActiveTrailOffsets.ToList();
+        doneWithWorking.Activity = AiActivityState.Done;
+        var keptThroughDone = doneWithWorking.Visibility == Visibility.Visible
+            && doneWithWorking.ActiveTrailOffsets.SequenceEqual(workingOffsets);
+        doneWithWorking.SessionCount = 0;
+        var clearedWhenNoneLeft = doneWithWorking.Visibility == Visibility.Collapsed
+            && doneWithWorking.GetVisualContentBounds().IsEmpty;
+        Check(
+            failures,
+            "複数の光の筋: 完了の青の間もまだ作業中の会話の筋は位置を変えずに回り続け、作業中の会話が無くなれば消える",
+            keptThroughDone && clearedWhenNoneLeft,
+            $"keptThroughDone={keptThroughDone}, clearedWhenNoneLeft={clearedWhenNoneLeft}");
+    }
+
     private static void VerifyXamlWiring(List<string> failures)
     {
         var root = FindRepoRoot();
@@ -182,6 +288,18 @@ internal static class AiOrbitGlowTests
             "XAML 統合: 標準・縮小・極小の 3 カードすべてに AiCardOrbitGlow が配置され、ガイドも LED 図解に統一",
             orbitOccurrences == 3 && guideHasLedPath,
             $"orbitOccurrences={orbitOccurrences}, guideHasLedPath={guideHasLedPath}");
+
+        var sessionBindings = CountOccurrences(mainXaml, "SessionCount=\"{Binding AiWorkingSessionCount}\"");
+        var stopButtonStart = mainXaml.IndexOf("<Style x:Key=\"SlotAiStopButtonStyle\"", StringComparison.Ordinal);
+        var stopButtonEnd = stopButtonStart < 0 ? -1 : mainXaml.IndexOf("</Style>", stopButtonStart, StringComparison.Ordinal);
+        var stopButtonStyle = stopButtonEnd < 0 ? string.Empty : mainXaml[stopButtonStart..stopButtonEnd];
+        Check(
+            failures,
+            "XAML 統合: 3 カードとも作業中の会話の数を光の筋へ渡し、停止ボタンは作業中の会話があるとき（完了の青の間も）出す",
+            sessionBindings == 3
+            && stopButtonStyle.Contains("Binding HasAiWorkingSessions", StringComparison.Ordinal)
+            && !stopButtonStyle.Contains("AiActivityState.Working", StringComparison.Ordinal),
+            $"sessionBindings={sessionBindings}");
     }
 
     private static int CountOccurrences(string text, string value)

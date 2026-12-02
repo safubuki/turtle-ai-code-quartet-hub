@@ -257,6 +257,9 @@
 - 1 面フォーカス中のスロットが管理外ウィンドウに隠れているときのカードクリックで前面化と同時に `AcknowledgeAiActivityOnFocusChange` が呼ばれ `Done` が消灯すること。実ユーザーホームのフックファイルや `%LOCALAPPDATA%\TurtleAIQuartetHub` は自動変更しない。
 - **確認結果**: `dotnet build .\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csproj` は警告 0・エラー 0、全回帰チェック（`AiActivityTests` 49/49、`AiDoneFireflyTests` 9/9 を含む計 310/310）、`.\scripts\Build-Panel.ps1`、`.\scripts\Test-StoreReadiness.ps1`（`FAIL` 0 件）がいずれも成功。
 
+- **2026-12-03 追記（会話ごとの独立管理と複数の光の筋。上の 2026-11-28 追記を置き換え）**: 同じウィンドウで会話を 2 つ以上動かしたとき、どちらが先に終わっても、まだ動いている会話があれば緑の光の筋が回り続けること（先に終わった会話は青で知らせ、青の間も残りの会話の筋は回る。青を確認すると緑の作業中だけが残る）。光の筋は作業中の会話 1 つにつき 1 本（最大 4 本）で、あとから始めた会話の筋は始点からふわっと現れ、終わった会話の筋はふわっと消え、残りの筋は位置が飛ばないこと。ツールチップに AI ごとの会話数（例「Claude Code（会話 2 件）・Codex が作業中」）が出ること。停止ボタンで通知なしに止めた会話の筋は残るため、カードの停止ボタン（完了の青の間も、作業中の会話があれば出る）で止められること。並行する Antigravity のモデル呼び出し（`PreInvocation`）で、ほかの会話の完了の青が消えないこと。縮小表示の中央ダイヤルの外周 LED も、4 スロットの作業中の会話の合計の本数で回ること。
+  - **確認結果**: `dotnet build` 警告 0・エラー 0。`AiActivityTests` 84/84 件（実ログ 2026-11-30 22:01 の再現、記録していない ID の完了で複数の会話の緑を消さない、途中の開始で青を消さない、上限 8 件、完了の青の間の停止ボタンを含む）、`AiOrbitGlowTests` 14/14 件、`MicroDialTests` を含む全スイートで失敗は `FocusSwitchBackgroundRestoreTests` の 3 件だけ（変更前の HEAD を別ワークツリーで実行しても同じ 3 件が失敗する既存の環境依存失敗）。実際の VS Code での複数タブの見え方は `publish.bat` で配布版へ反映したあとに実機で確認する。
+
 ## タイトルバーのダウンロードボタン・設定の AI 状態リセット QA（2026-11-17 追加）
 - 標準表示タイトルバーで `SystemMonitorButton` の右隣、`PullRequestInboxButton` の左隣に `DownloadsFolderButton` が並び、クリックで実ダウンロードフォルダ（移動先を含む）を Explorer で開くこと（縮小・極小では `TitleBarToolButtonsPanel` ごと非表示）。
 - 設定画面の「AI の作業通知」右上に「AI 状態をリセット」ボタンが配置され、押下で全スロット（A〜D）の作業中・完了表示が待機へ戻り、設定ファイルや実フック・通知スクリプトには触れないこと。歯車を開き直すと結果メッセージが消えること。

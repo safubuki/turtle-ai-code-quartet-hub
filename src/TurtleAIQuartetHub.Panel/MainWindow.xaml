@@ -575,7 +575,8 @@
       </Style.Triggers>
     </Style>
 
-    <!-- カードのクリアの横の停止ボタン。AI が作業中（緑の周回中）のときだけ出し、作業前・完了時は出さない。 -->
+    <!-- カードのクリアの横の停止ボタン。作業中の会話がある（緑の光の筋が回っている）ときだけ出す。
+         完了の青の間も、ほかの会話の筋がまだ回っていれば出す（通知なしに止められた会話の筋を止められるように）。 -->
     <Style x:Key="SlotAiStopButtonStyle" TargetType="Button" BasedOn="{StaticResource StoredAssignButton}">
       <Setter Property="MinWidth" Value="24" />
       <Setter Property="Width" Value="24" />
@@ -595,7 +596,7 @@
           <Setter Property="Background" Value="#203629" />
           <Setter Property="BorderBrush" Value="#6BE49B" />
         </Trigger>
-        <DataTrigger Binding="{Binding AiActivity}" Value="{x:Static models:AiActivityState.Working}">
+        <DataTrigger Binding="{Binding HasAiWorkingSessions}" Value="True">
           <Setter Property="Visibility" Value="Visible" />
         </DataTrigger>
       </Style.Triggers>
@@ -919,6 +920,8 @@
     <!-- AI の作業状態（AI ツールのフックからの明示的な通知だけで決まる。WindowSlot.AiActivity）。
          作業中: 枠全体は点滅させない。AiCardOrbitGlow がカード枠（角丸含む）の中心線上を
                  一筋の緑の LED 光としてふわっとゆっくり一周させ、終盤に少しだけ加速して滑らかに繰り返す。
+                 同じウィンドウで複数の会話が動いているときは、会話 1 つにつき 1 筋（最大 4 筋）を、会話を始めた
+                 タイミングの分だけずらして回す（WindowSlot.AiWorkingSessionCount）。完了の青の間も、まだ作業中の会話の筋は回り続ける。
                  標準・縮小・極小とも同じ。太いフォーカス枠は固定のまま。許可の確認中もこの緑の周回。
          完了: カードの枠・地・外側の光と A〜D アイコン（極小表示はカード自体）を少し早めの 3.0 秒周期のホタル点滅で青く光らせる。
                  ボタンと IDE / CLI の枠の中は塗らない。フォーカス表示の切り替えで消える。 -->
@@ -1083,7 +1086,8 @@
                 <Border CornerRadius="7"
                         Style="{StaticResource AiCardPulseStyle}" />
                 <local:AiCardOrbitGlow CornerRadius="7"
-                                       Activity="{Binding AiActivity}" />
+                                       Activity="{Binding AiActivity}"
+                                       SessionCount="{Binding AiWorkingSessionCount}" />
               </Grid>
             </Border>
             <ControlTemplate.Triggers>
@@ -1522,7 +1526,8 @@
                 <Border CornerRadius="6"
                         Style="{StaticResource AiCardPulseStyle}" />
                 <local:AiCardOrbitGlow CornerRadius="6"
-                                       Activity="{Binding AiActivity}" />
+                                       Activity="{Binding AiActivity}"
+                                       SessionCount="{Binding AiWorkingSessionCount}" />
               </Grid>
             </Border>
             <ControlTemplate.Triggers>
@@ -2225,7 +2230,8 @@
           <Border CornerRadius="8"
                   Style="{StaticResource AiCardPulseStyle}" />
           <local:AiCardOrbitGlow CornerRadius="8"
-                                 Activity="{Binding AiActivity}" />
+                                 Activity="{Binding AiActivity}"
+                                 SessionCount="{Binding AiWorkingSessionCount}" />
           <!-- 控え一覧でカードを選んでいる間だけ、カード全体を「ここに表示」の配置先にする（縮小表示と同じ操作）。
                中のボタンは押せなくなり、クリックでこのスロットへ配置する。ドロップはカード本体が受ける。 -->
           <Border x:Name="SlotAssignOverlay"

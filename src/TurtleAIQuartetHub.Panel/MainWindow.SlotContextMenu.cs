@@ -381,8 +381,8 @@ public partial class MainWindow
         menu.Items.Add(displayItem);
 
         menu.Items.Add(new Separator());
-        // 標準表示のカードでクリアの横に出す停止ボタンと同じ。作業中のときだけ出す。
-        if (slot.AiActivity == AiActivityState.Working)
+        // 標準表示のカードでクリアの横に出す停止ボタンと同じ。作業中の会話がある（緑の光の筋が回っている）ときだけ出す。
+        if (slot.HasAiWorkingSessions)
         {
             var stopAiItem = CreateStoredMenuItem(
                 "AI の作業中の表示を止める",
