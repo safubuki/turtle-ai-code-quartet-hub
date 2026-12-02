@@ -501,6 +501,14 @@
   - `IsVisibleChanged` / `Unloaded` で非表示モード・閉鎖中のアニメーション時計を止め、負荷を抑える。テスト用に `SetStaticPhase` を備える。
 - **注意**: `AiCardOrbitGlow` 内に `Shape` や大きな `BlurEffect` を戻すと再び `Shape.GetLayoutClip` 等による四角い境界角が露出するため禁止。§8 / §9 の仕様は本節で置き換える。完了時の青い光背（`AiCardHaloStyle`）と `StandardSlotsGrid` の負マージン相殺は維持する。
 
+- **2026-12-03 追記: 会話 1 つにつき光の筋 1 本（複数トレイル）**: `AiCardOrbitGlow.SessionCount`（`WindowSlot.AiWorkingSessionCount` をバインド）の数だけ、同じ中心線上に光の筋を回す（上限 `MaxTrails` = 4）。作業中（`Working`）は数が 0 でも 1 筋（互換）、完了（`Done`）の間はまだ作業中の会話の数だけ回し続け（完了の青と同時に見える）、待機は 0。
+  - あとから始まった会話の筋は、そのとき始点（位相 `Frac(-Phase)`）から 0.6 秒でふわっと現れて走り出すため、筋どうしは会話を始めたタイミングの分だけずれて追いかけ合う。ほかの筋と近すぎる（位相差 `min(0.30, 0.75/本数)` 未満）ときは、いちばん広い隙間の真ん中に置く。
+  - 終わった会話の筋は最後に足した筋から 0.7 秒でふわっと消え、残りの筋は位相のずれを変えずに回り続ける（消えかけの筋は、すぐ次の会話が始まれば戻す）。まだ一度も描いていない間（状態と数が続けて届いた直後・表示の切り替え）は等間隔に並べ直す。
+  - 本数が増えるほど 1 本を短くし（`ComputeTrailLengthScale`: `1/(1+0.28(n-1))` と「光る長さの合計 ≤ 周長の半分」の小さい方）、長さの変化は時定数 0.35 秒でなじませる。
+  - `Activity` / `SessionCount` の変更では時計（`Phase` のアニメーション）を張り直さない（作業中→完了で残りの筋が始点へ飛ばないように。`OnTrailDemandChanged`）。外周の中心線・太さ・28 段グラデーション・加速カーブ・周期は 1 本のときと同じ。
+  - 縮小表示の中央ダイヤル（`MicroDialWindow` の外周 LED）は、4 スロットの作業中の会話の合計を `SessionCount` に渡す。扇の内側ホタル点滅は完了の青の間も作業中の会話があれば続ける。
+  - **確認**: `AiOrbitGlowTests` に 6 件追加（本数・上限・等間隔、終わった筋だけ消えて残りの位置が変わらない、新しい筋は始点から・重なるときは隙間へ、完了の間も筋が回り作業中の会話が無くなれば消える、光る長さの合計 ≤ 周長の半分、XAML の `SessionCount` バインド 3 件と停止ボタンの `HasAiWorkingSessions`）。`.build-tmp/verify-multi-trail`（`WpfCheckGuard.Run`、`Show` 不使用）で標準 295×169・縮小 180×28・極小 52×44 の 1〜4 本と「完了の青＋残り 2 本」をオフスクリーン描画して目視確認した。
+
 ## 11. 完了時青表示の早めホタル点滅と IDE/CLI 見出し枠線切り抜き（2026-11-16 追加）
 - **ファイル**: `AiDoneFirefly.cs`, `GroupHeaderCutout.cs`, `MainWindow.xaml`, `MainWindow.AiActivity.cs`, `Models/AiActivityState.cs`, `Views/AiHookGuideView.xaml`, `TurtleAIQuartetHub.Panel.Tests/AiDoneFireflyTests.cs`
 - **問題**:
@@ -529,6 +537,18 @@
   - **例外: `SessionEnd`（2026-11-19 追加）**: `SessionId` 付きの `SessionEnd` は、そのセッションのキー（と無キー開始のツール名キー）だけを外し、同ツールの別セッションの作業中は残す。VS Code 版 Codex は次の会話用の空の予備スレッド（Codex ログ上 `prewarmed-thread`）を先に作り、未使用のまま後で `SessionEnd`（`reason` = `other`）で終了するため、ツール単位で消すと同じウィンドウで動いている本来のスレッドのぐるぐるまで消えていた（実例: 03:19 開始 → 約 1 分後に予備スレッドの終了で D:Idle）。`SessionId` が空の `SessionEnd`、Esc の `Interrupt`、`Stop` は従来どおり同ツールをまとめて止める。診断ログの `AI event:` 行にはセッション ID の末尾 8 文字を `[…xxxxxxxx]` で出す（Codex の ID は UUIDv7 で先頭が時刻のため末尾で見分ける）。
   - **例外 2: 同じツールの並行セッション（2026-11-28 追加）**: 同じウィンドウ・同じツールで複数の会話（VS Code 版 Claude Code の複数タブなど）を動かすときは、緑の作業中を「最後に指示を出したセッション」が終わるまで続ける。開始で置き換えた古いセッションは、新旧とも `SessionId` 付きのときだけ `_supersededSessions`（新しい 8 件まで）に覚えておき、そのセッション自身の `Stop` が届いたら（＝実際に並行して動いていた証拠）完了の青で知らせつつ、あとのセッションの作業中は残す（青を確認すると緑へ戻る。かかった時間はそのセッション自身の開始から数える）。そのセッション自身の `Interrupt` / `idle_prompt` / `SessionEnd` は、あとのセッションの作業中を消さずに記録だけ捨てる。最後のセッションが先に `Stop` したときは、古いセッションが「まだ動いている」のか「停止ボタンで通知なしに止められた」のかをフックから区別できないため（VS Code 版 Claude Code の停止ボタンは何も送らず、実ログでも `idle_prompt` は届いていない）、従来どおり作業中へは戻さない（孤立キーの再発防止。`replacedOrphan` テストを維持）。古いセッションがあとで終わったときは、その完了もまた青で知らせる。`SessionId` の無い開始が来たツールは置き換え済みの記録を捨てて従来動作にする。完了の青の間にまだ作業中のセッションが残っていれば、ツールチップで「確認すると緑の作業中に戻る」と案内する（`AiActivityTracker.HasWorkingSessions`）。
   - `ToggleSlotFocus` の外部遮蔽再前面化パスへ `AcknowledgeAiActivityOnFocusChange(slot)` を追加し、`FocusMaximizedOnMonitorAsync` は `SetForegroundWindow(windowHandle) || (IsWindow(windowHandle) && IsZoomed(windowHandle))` を成功とする。なお 4 面でウィンドウを直接クリックしただけでは消さない既存仕様と、Claude CLI の `Esc`/`Ctrl+C` 自体は CLI 側がフックを発行しない外部仕様は維持・明記する。
+  - **2026-12-03 変更: 会話ごとの独立管理（例外 2 を置き換え）**: 利用者要望「同じウィンドウで A・B の会話を動かし、A が終わって青く光ったあと、B はまだ動いているのに作業中（ぐるぐる）にならない。1 つでも動いていれば動き続けてほしい」。実ログ（`panel.log`）の確認で、2026-11-30 22:01 にスロット B で長い会話 `b58eb250` の途中に別タブの短い会話 `4b071d29` が始まって 32 秒で終わり、旧実装（例外 2）では短い会話の `Stop` で同ツールの作業中がまとめて消え、青を確認すると待機に戻っていた（`b58eb250` は 22:02:44 まで動いていた）。また 11/25〜12/02 のログで、あとの会話に重ねられた会話 13 件のうち 12 件はあとで自分の `Stop` を送っており（Antigravity は最大 6 会話の同時実行）、「通知なしに止められた会話」は 1 件（ハブの再起動で消えたため実際は不明）だけだった。そこで `AiActivityTracker` を会話ごとの独立管理へ改めた。
+    - `_workingSessions`（キー `tool:session` → 開始時刻・最後に開始が届いた時刻）で作業中の会話を持つ。`_supersededSessions` は廃止。
+    - 開始: ID 付きの開始はその会話を足すだけで、同じ AI のほかの会話を外さない（ID の無い開始で記録したツール名だけのキーは置き換える）。ID の無い開始は従来どおり同じ AI の作業中を 1 つにまとめる（ツール名だけのキーと ID 付きキーは同じ AI で共存しない）。
+    - 完了（`Stop`）: その会話だけを外して青で知らせ、ほかの会話の作業中は残す。かかった時間はその会話自身の開始から数える。
+    - 中断（`Interrupt` / `idle_prompt` / `SessionEnd`）: ID が作業中の会話と一致すればその会話だけを外す。記録していない ID の `SessionEnd` は従来どおり何もしない（Codex の予備スレッド）。
+    - ID で見分けられない完了・中断（空の ID、記録していない ID）: その AI の作業中の会話が **1 つだけ**ならその会話のものとみなして止める（開始と終了の ID 食い違いでの取り残し防止。既存テスト `mismatchedStop` などを維持）。**2 つ以上**ならどれのことか分からないため止めない（ハブ再起動前に始まった会話の完了で、動いている会話の緑を消さない）。
+    - 作業中の会話は 1 スロット 8 件（`MaxWorkingSessions`）まで。超えたら最後に開始が届いたのがいちばん古い会話から外す。
+    - 完了の青を消すのは「新しい会話の始まり」か「同じ会話での新しい指示（`UserPromptSubmit` / `userPromptSubmitted`）」だけ。動いている会話の途中の開始（Antigravity のモデル呼び出しごとの `PreInvocation`）では、ほかの会話の完了の青を消さない（旧実装では並行 Antigravity の `PreInvocation` で青がすぐ消えていた）。
+    - 経過時間（`WorkingSince`）は作業中の会話のうちいちばん早く指示を出した会話の時刻（ほかの会話が終わっても時計が巻き戻らない）。
+    - `Apply` の戻り値は「状態か作業中の会話の数が変わったら true」（数だけ変わったときも光の筋の本数を更新するため）。
+    - **受け入れた代償**: VS Code 版 Claude Code の停止ボタンのように通知なしに止められた会話は残り、光の筋 1 本として回り続ける。カードの停止ボタン（作業中の会話があれば完了の青の間も出る）・右クリックメニュー・設定の「AI 状態をリセット」で止める。旧来の「最後の会話が先に終わったら作業中へ戻さない」は採らない（`replacedOrphan` テストは `silentlyStopped` へ置き換え）。
+    - 表示は §10 の 2026-12-03 追記（会話 1 つにつき光の筋 1 本）。`WindowSlot.AiWorkingSessionCount` / `HasAiWorkingSessions`、ツールチップは AI ごとの会話数（例「Claude Code（会話 2 件）・Codex が作業中」）を出す。
 
 ## 13. タイトルバー「ダウンロードフォルダを開く」と設定内「AI 状態をリセット」（2026-11-17 追加）
 - **ファイル**: `Services/DownloadsFolderResolver.cs`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `Services/StatusStore.cs`, `MainWindow.AiActivity.cs`, `TurtleAIQuartetHub.Panel.Tests/SystemMonitorAndCardTitleTests.cs`, `TitleBarIndicatorTests.cs`, `AiActivityTests.cs`

@@ -8,7 +8,7 @@ using TurtleAIQuartetHub.Panel.Services;
 // AI フックの通知から決まる作業状態（作業中・完了・解除）、スロットの特定、フック設定の足し引き、多重パイプ受信を確認する。
 internal static class AiActivityTests
 {
-    public const int Count = 80;
+    public const int Count = 84;
 
     public static async Task RunAsync(List<string> failures)
     {
@@ -136,15 +136,18 @@ internal static class AiActivityTests
         Check(failures, "状態: 完了後にフォーカス切替せず同じツールを再実行すると完了を消して作業中へ戻る",
             movedToWorkingOnRerun);
 
-        var replacedOrphan = new AiActivityTracker();
-        replacedOrphan.Apply(Event("claude", AiHookEventKind.Start, "old-aborted"), now);
-        replacedOrphan.Apply(Event("claude", AiHookEventKind.Start, "new-session"), now.AddSeconds(10));
-        replacedOrphan.Apply(Event("claude", AiHookEventKind.Stop, "new-session"), now.AddSeconds(20));
-        var ackClearedCleanly = replacedOrphan.State == AiActivityState.Done
-            && replacedOrphan.Acknowledge()
-            && replacedOrphan.State == AiActivityState.Idle;
-        Check(failures, "状態: 同ツールの別セッション再開始後に完了を解除しても、古い未完了セッションで作業中へ戻らない",
-            ackClearedCleanly);
+        // 停止ボタンで通知なしに止められた会話は、フックからは「まだ動いている」と見分けられないため残る（2026-12-03 方針変更）。
+        // 光の筋 1 本として見え、カードの停止ボタンで止められること。
+        var silentlyStopped = new AiActivityTracker();
+        silentlyStopped.Apply(Event("claude", AiHookEventKind.Start, "old-aborted"), now);
+        silentlyStopped.Apply(Event("claude", AiHookEventKind.Start, "new-session"), now.AddSeconds(10));
+        silentlyStopped.Apply(Event("claude", AiHookEventKind.Stop, "new-session"), now.AddSeconds(20));
+        var keptAsOneTrail = silentlyStopped.State == AiActivityState.Done
+            && silentlyStopped.WorkingSessionCount == 1
+            && silentlyStopped.Acknowledge()
+            && silentlyStopped.State == AiActivityState.Working;
+        Check(failures, "状態: 通知なしに止められた会話は 1 筋の作業中として残り、カードの停止ボタンで止められる",
+            keptAsOneTrail && silentlyStopped.StopWorking() && silentlyStopped.State == AiActivityState.Idle);
 
         var emptySessionInterrupt = new AiActivityTracker();
         emptySessionInterrupt.Apply(Event("claude", AiHookEventKind.Start, "s1"), now);
@@ -275,9 +278,8 @@ internal static class AiActivityTests
         }
     }
 
-    // 同じウィンドウ・同じツールで複数の会話（セッション）を並行して動かす（VS Code 版 Claude Code の複数タブなど）。
-    // 緑は「最後に指示を出した会話」が終わるまで続け、前の会話の完了は青で知らせる。
-    // 最後の会話が先に終わったときは、前の会話が通知なしに止められた可能性があるため作業中へは戻さない。
+    // 同じウィンドウで複数の会話（セッション）を並行して動かす（VS Code 版 Claude Code の複数タブ、Antigravity の複数エージェントなど）。
+    // 会話ごとに独立して作業中を管理し、1 つでも作業中の会話があれば緑の光の筋を回し続ける（2026-12-03 変更）。
     private static void VerifySameToolParallelSessions(List<string> failures, DateTimeOffset now)
     {
         static AiHookEvent Prompt(string tool, string session) =>
@@ -288,9 +290,11 @@ internal static class AiActivityTests
         var olderFirst = new AiActivityTracker();
         olderFirst.Apply(Prompt("claude", "older"), now);
         olderFirst.Apply(Prompt("claude", "newer"), now.AddMinutes(1));
+        var twoTrails = olderFirst.State == AiActivityState.Working && olderFirst.WorkingSessionCount == 2
+            && olderFirst.WorkingSince == now;
         olderFirst.Apply(Finished("claude", "older"), now.AddMinutes(5));
         var olderDoneShown = olderFirst.State == AiActivityState.Done
-            && olderFirst.HasWorkingSessions
+            && olderFirst.WorkingSessionCount == 1
             && olderFirst.CompletedDuration == TimeSpan.FromMinutes(5);
         var backToWorking = olderFirst.Acknowledge()
             && olderFirst.State == AiActivityState.Working
@@ -300,47 +304,93 @@ internal static class AiActivityTests
             && !olderFirst.HasWorkingSessions
             && olderFirst.CompletedDuration == TimeSpan.FromMinutes(7);
         Check(failures, "並行セッション: 前の会話が先に終わっても、あとから指示を出した会話の緑は残す（前の完了は青で知らせ、確認後は緑へ戻る）",
-            olderDoneShown && backToWorking && lastDone
+            twoTrails && olderDoneShown && backToWorking && lastDone
             && olderFirst.Acknowledge() && olderFirst.State == AiActivityState.Idle);
 
         var newerFirst = new AiActivityTracker();
         newerFirst.Apply(Prompt("claude", "older"), now);
         newerFirst.Apply(Prompt("claude", "newer"), now.AddMinutes(1));
         newerFirst.Apply(Finished("claude", "newer"), now.AddMinutes(3));
-        var newerDone = newerFirst.State == AiActivityState.Done && !newerFirst.HasWorkingSessions;
-        var notRevivedOnAck = newerFirst.Acknowledge() && newerFirst.State == AiActivityState.Idle;
+        var newerDone = newerFirst.State == AiActivityState.Done
+            && newerFirst.WorkingSessionCount == 1
+            && newerFirst.CompletedDuration == TimeSpan.FromMinutes(2);
+        var olderKeepsWorking = newerFirst.Acknowledge()
+            && newerFirst.State == AiActivityState.Working
+            && newerFirst.WorkingSince == now;
         newerFirst.Apply(Finished("claude", "older"), now.AddMinutes(6));
         var olderDoneLater = newerFirst.State == AiActivityState.Done
+            && !newerFirst.HasWorkingSessions
             && newerFirst.CompletedDuration == TimeSpan.FromMinutes(6);
-        Check(failures, "並行セッション: あとの会話が先に終わったら作業中へは戻さず（通知なしの停止と区別できないため）、前の会話の完了はあとで青で知らせる",
-            newerDone && notRevivedOnAck && olderDoneLater
+        Check(failures, "並行セッション: あとの会話が先に終わっても、前の会話がまだ動いていれば緑を続け、前の会話の完了はあとで青で知らせる",
+            newerDone && olderKeepsWorking && olderDoneLater
             && newerFirst.Acknowledge() && newerFirst.State == AiActivityState.Idle);
 
-        var supersededInterrupt = new AiActivityTracker();
-        supersededInterrupt.Apply(Prompt("codex", "thread-old"), now);
-        supersededInterrupt.Apply(Prompt("codex", "thread-new"), now.AddMinutes(1));
-        var oldInterruptKept = !supersededInterrupt.Apply(
+        // 実ログ（2026-11-30 22:01、スロット B）の再現: 長い会話の途中で別のタブの短い会話が始まって先に終わった。
+        // 旧実装では短い会話の完了で長い会話の緑まで消え、青を確認すると待機に戻っていた。
+        var realLog = new AiActivityTracker();
+        var t0 = new DateTimeOffset(2026, 11, 30, 12, 55, 0, TimeSpan.Zero);
+        realLog.Apply(Prompt("claude", "b58eb250"), t0);
+        realLog.Apply(Prompt("claude", "4b071d29"), t0.AddSeconds(360));
+        realLog.Apply(Finished("claude", "4b071d29"), t0.AddSeconds(392));
+        realLog.Apply(new AiHookEvent("claude", "SessionEnd", AiHookEventKind.Interrupt, @"C:\work", "4b071d29", "other"), t0.AddSeconds(392.4));
+        var shortDoneLongWorking = realLog.State == AiActivityState.Done && realLog.WorkingSessionCount == 1
+            && realLog.CompletedDuration == TimeSpan.FromSeconds(32);
+        var ackShowsLongWorking = realLog.Acknowledge() && realLog.State == AiActivityState.Working;
+        realLog.Apply(Finished("claude", "b58eb250"), t0.AddSeconds(464));
+        Check(failures, "並行セッション（実ログ再現）: 別タブの短い会話が先に終わっても、長い会話の緑は残り、終わったらその会話の時間で青になる",
+            shortDoneLongWorking && ackShowsLongWorking
+            && realLog.State == AiActivityState.Done && !realLog.HasWorkingSessions
+            && realLog.CompletedDuration == TimeSpan.FromSeconds(464));
+
+        var ownInterrupt = new AiActivityTracker();
+        ownInterrupt.Apply(Prompt("codex", "thread-old"), now);
+        ownInterrupt.Apply(Prompt("codex", "thread-new"), now.AddMinutes(1));
+        var oldInterruptOnlyItself = ownInterrupt.Apply(
                 new AiHookEvent("codex", "Interrupt", AiHookEventKind.Interrupt, @"C:\work", "thread-old"), now.AddMinutes(2))
-            && supersededInterrupt.State == AiActivityState.Working;
-        supersededInterrupt.Apply(Prompt("claude", "chat-old"), now.AddMinutes(3));
-        supersededInterrupt.Apply(Prompt("claude", "chat-new"), now.AddMinutes(4));
-        supersededInterrupt.Apply(
+            && ownInterrupt.State == AiActivityState.Working && ownInterrupt.WorkingSessionCount == 1;
+        ownInterrupt.Apply(Prompt("claude", "chat-old"), now.AddMinutes(3));
+        ownInterrupt.Apply(Prompt("claude", "chat-new"), now.AddMinutes(4));
+        ownInterrupt.Apply(
             AiHookEventParser.TryParse(["--ai-event", "claude", "Notification", @"C:\work", "chat-old", "idle_prompt"])!, now.AddMinutes(5));
-        var oldIdlePromptKept = supersededInterrupt.State == AiActivityState.Working && supersededInterrupt.HasWorkingSessions;
-        supersededInterrupt.Apply(new AiHookEvent("codex", "Interrupt", AiHookEventKind.Interrupt, @"C:\work", "unknown-id"), now.AddMinutes(6));
-        supersededInterrupt.Apply(
+        var oldIdlePromptOnlyItself = ownInterrupt.State == AiActivityState.Working && ownInterrupt.WorkingSessionCount == 2;
+        ownInterrupt.Apply(new AiHookEvent("codex", "Interrupt", AiHookEventKind.Interrupt, @"C:\work", "unknown-id"), now.AddMinutes(6));
+        var unknownInterruptStopsSoleSession = ownInterrupt.WorkingSessionCount == 1;
+        ownInterrupt.Apply(
             AiHookEventParser.TryParse(["--ai-event", "claude", "Notification", @"C:\work", "chat-new", "idle_prompt"])!, now.AddMinutes(7));
-        Check(failures, "並行セッション: 前の会話自身の中断・入力待ちでは、あとの会話の緑を消さない（ID の分からない中断は従来どおりまとめて止める）",
-            oldInterruptKept && oldIdlePromptKept && supersededInterrupt.State == AiActivityState.Idle);
+        Check(failures, "並行セッション: 会話自身の中断・入力待ちはその会話だけを止め、ID の分からない中断はその AI の会話が 1 つだけなら止める",
+            oldInterruptOnlyItself && oldIdlePromptOnlyItself && unknownInterruptStopsSoleSession
+            && ownInterrupt.State == AiActivityState.Idle);
+
+        // ハブの再起動前に始まった会話（記録していない ID）の完了で、動いている複数の会話の緑を消さない。
+        var unknownStop = new AiActivityTracker();
+        unknownStop.Apply(Prompt("claude", "tab-1"), now);
+        unknownStop.Apply(Prompt("claude", "tab-2"), now.AddMinutes(1));
+        unknownStop.Apply(Finished("claude", "before-restart"), now.AddMinutes(2));
+        Check(failures, "並行セッション: 記録していない会話の完了は青で知らせ、動いている 2 つ以上の会話の緑は消さない（かかった時間は出さない）",
+            unknownStop.State == AiActivityState.Done && unknownStop.WorkingSessionCount == 2
+            && unknownStop.CompletedDuration is null);
 
         var unkeyedForgets = new AiActivityTracker();
         unkeyedForgets.Apply(new AiHookEvent("antigravity", "PreInvocation", AiHookEventKind.Start, @"C:\work", "conv-1"), now);
         unkeyedForgets.Apply(new AiHookEvent("antigravity", "PreInvocation", AiHookEventKind.Start, @"C:\work", "conv-2"), now.AddSeconds(10));
         unkeyedForgets.Apply(new AiHookEvent("antigravity", "PreInvocation", AiHookEventKind.Start, @"C:\work", ""), now.AddSeconds(20));
+        var mergedIntoOne = unkeyedForgets.WorkingSessionCount == 1;
         unkeyedForgets.Apply(Finished("antigravity", "conv-1"), now.AddSeconds(30));
-        Check(failures, "並行セッション: ID の無い開始が来たツールは、前の会話の完了でも従来どおり作業中をまとめて止める",
-            unkeyedForgets.State == AiActivityState.Done && !unkeyedForgets.HasWorkingSessions
+        Check(failures, "並行セッション: ID の無い開始が来たツールは会話を見分けられないため 1 つにまとめ、完了で作業中を止める",
+            mergedIntoOne && unkeyedForgets.State == AiActivityState.Done && !unkeyedForgets.HasWorkingSessions
             && unkeyedForgets.Acknowledge() && unkeyedForgets.State == AiActivityState.Idle);
+
+        // Antigravity はモデルを呼ぶたびに開始（PreInvocation）を送る。動いている会話の途中の開始で、
+        // ほかの会話の完了の青を消さない。新しい会話の始まりや新しい指示では消す。
+        var heartbeat = new AiActivityTracker();
+        heartbeat.Apply(new AiHookEvent("antigravity", "PreInvocation", AiHookEventKind.Start, @"C:\work", "agent-a"), now);
+        heartbeat.Apply(new AiHookEvent("antigravity", "PreInvocation", AiHookEventKind.Start, @"C:\work", "agent-b"), now.AddSeconds(5));
+        heartbeat.Apply(new AiHookEvent("antigravity", "Stop", AiHookEventKind.Stop, @"C:\work", "agent-a", "NO_TOOL_CALL"), now.AddSeconds(60));
+        var heartbeatKeepsDone = !heartbeat.Apply(new AiHookEvent("antigravity", "PreInvocation", AiHookEventKind.Start, @"C:\work", "agent-b"), now.AddSeconds(70))
+            && heartbeat.State == AiActivityState.Done && heartbeat.CompletedAt == now.AddSeconds(60);
+        heartbeat.Apply(new AiHookEvent("antigravity", "PreInvocation", AiHookEventKind.Start, @"C:\work", "agent-c"), now.AddSeconds(80));
+        Check(failures, "並行セッション: 動いている会話の途中の開始では、ほかの会話の完了の青を消さず、新しい会話の始まりで消す",
+            heartbeatKeepsDone && heartbeat.State == AiActivityState.Working && heartbeat.WorkingSessionCount == 2);
 
         var capped = new AiActivityTracker();
         for (var i = 0; i <= 9; i++)
@@ -348,21 +398,38 @@ internal static class AiActivityTests
             capped.Apply(Prompt("claude", $"s{i}"), now.AddMinutes(i));
         }
 
+        var cappedAtMax = capped.WorkingSessionCount == AiActivityTracker.MaxWorkingSessions;
         capped.Apply(Finished("claude", "s1"), now.AddMinutes(20));
-        var recentSupersededKeepsNewest = capped.State == AiActivityState.Done && capped.HasWorkingSessions;
-        capped.Apply(Finished("claude", "s0"), now.AddMinutes(21));
-        Check(failures, "並行セッション: 置き換え済みの会話は新しい 8 件だけ覚え、それより古い会話の完了は従来どおり作業中をまとめて止める",
-            recentSupersededKeepsNewest && capped.State == AiActivityState.Done && !capped.HasWorkingSessions);
+        var evictedNotRevived = capped.WorkingSessionCount == AiActivityTracker.MaxWorkingSessions;
+        capped.Apply(Finished("claude", "s9"), now.AddMinutes(21));
+        Check(failures, "並行セッション: 作業中の会話は 8 件まで追い、超えたら最後に知らせが届いたのがいちばん古い会話から外す",
+            cappedAtMax && evictedNotRevived
+            && capped.WorkingSessionCount == AiActivityTracker.MaxWorkingSessions - 1
+            && capped.CompletedDuration == TimeSpan.FromMinutes(12));
 
         var slot = new WindowSlot(new SlotConfig { Name = "A" });
         slot.AiTracker.Apply(Prompt("claude", "older"), now);
         slot.AiTracker.Apply(Prompt("claude", "newer"), now.AddMinutes(1));
+        slot.AiTracker.Apply(Prompt("codex", "thread"), now.AddMinutes(1.5));
+        var workingTip = slot.AiActivityToolTip?.StartsWith("Claude Code（会話 2 件）・Codex が作業中", StringComparison.Ordinal) == true
+            && slot.AiWorkingSessionCount == 3 && slot.HasAiWorkingSessions;
         slot.AiTracker.Apply(Finished("claude", "older"), now.AddMinutes(2));
-        var stillWorkingHint = slot.AiActivityToolTip?.Contains("まだ作業中の会話があります", StringComparison.Ordinal) == true;
+        var stillWorkingHint = slot.AiActivityToolTip?.Contains("まだ作業中の会話があります", StringComparison.Ordinal) == true
+            && slot.AiActivity == AiActivityState.Done && slot.AiWorkingSessionCount == 2 && slot.HasAiWorkingSessions;
         slot.AiTracker.Apply(Finished("claude", "newer"), now.AddMinutes(3));
-        var plainHint = slot.AiActivityToolTip?.Contains("フォーカス表示を切り替えると消えます", StringComparison.Ordinal) == true;
-        Check(failures, "並行セッション: 完了の青の間もまだ作業中の会話があれば、確認後に緑へ戻ることをツールチップで案内する",
-            stillWorkingHint && plainHint);
+        slot.AiTracker.Apply(Finished("codex", "thread"), now.AddMinutes(3));
+        var plainHint = slot.AiActivityToolTip?.Contains("フォーカス表示を切り替えると消えます", StringComparison.Ordinal) == true
+            && slot.AiWorkingSessionCount == 0 && !slot.HasAiWorkingSessions;
+        Check(failures, "並行セッション: 作業中の会話を AI ごとに数えて案内し、完了の青の間も残りの会話の数（光の筋の本数）を出す",
+            workingTip && stillWorkingHint && plainHint, slot.AiActivityToolTip);
+
+        var doneThenStop = new AiActivityTracker();
+        doneThenStop.Apply(Prompt("claude", "a"), now);
+        doneThenStop.Apply(Prompt("claude", "b"), now.AddMinutes(1));
+        doneThenStop.Apply(Finished("claude", "a"), now.AddMinutes(2));
+        Check(failures, "停止ボタン（カード）: 完了の青の間も残りの会話の緑を止められ、完了の青は残す",
+            doneThenStop.StopWorking() && doneThenStop.State == AiActivityState.Done && !doneThenStop.HasWorkingSessions
+            && doneThenStop.Acknowledge() && doneThenStop.State == AiActivityState.Idle);
     }
 
     // Copilot、VS Code 版の Claude Code、Antigravity の一部は停止ボタンや Esc で中断しても終了の知らせを送らない（Codex は Interrupt を送る）。

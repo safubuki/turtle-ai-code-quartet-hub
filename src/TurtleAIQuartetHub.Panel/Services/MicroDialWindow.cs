@@ -1838,7 +1838,7 @@ internal sealed class MicroDialWindow : Window
         {
             for (var i = 0; i < 4 && i < _slots.Count; i++)
             {
-                if (_slots[i].AiActivity == AiActivityState.Working)
+                if (_slots[i].HasAiWorkingSessions)
                 {
                     _sectors[i].InnerWorkingArcLayer.BeginAnimation(OpacityProperty, null);
                     _sectors[i].InnerWorkingArcLayer.Opacity = fireflyOpacity;
@@ -2773,7 +2773,7 @@ internal sealed class MicroDialWindow : Window
             menu.Items.Add(CreateDarkMenuItem("GitHub を開く", CreateMenuGlyphIcon("\uE774", TextMutedBrush, 12), slot.CanOpenGitHub));
             menu.Items.Add(CreateDarkMenuItem("次のディスプレイへ移動", CreateMenuGlyphIcon("\uE7F4", TextMutedBrush, 12), slot.WindowStatus == SlotWindowStatus.Ready));
             menu.Items.Add(new Separator());
-            if (slot.AiActivity == AiActivityState.Working)
+            if (slot.HasAiWorkingSessions)
             {
                 menu.Items.Add(CreateDarkMenuItem("AI の作業中の表示を止める", CreateMenuGlyphIcon("\uE71A", TextMutedBrush, 12)));
             }
@@ -3230,24 +3230,24 @@ internal sealed class MicroDialWindow : Window
         }
     }
 
-    // どれか 1 スロットでも AI 実行中のときだけ、本体円の外周 LED 周回を動かす（全スロットが実行中でなければ止めて消す）。
+    // どれか 1 スロットでも作業中の会話があるときだけ、本体円の外周 LED 周回を動かす（どのスロットにも無ければ止めて消す）。
+    // 光の筋は、4 スロットで作業中の会話の合計 1 つにつき 1 筋（最大 AiCardOrbitGlow.MaxTrails 筋）を回す。
+    // 完了の青のスロットでも、まだ作業中の会話があれば数える。
     // 控え入替待ちの間は、扇の内側ホタル点滅と同じく配置先表示を優先して止める。
     private void UpdateCoreWorkingOrbit()
     {
-        var anyWorking = false;
+        var workingSessions = 0;
         if (_pendingStoredPanel is null)
         {
             for (var i = 0; i < 4 && i < _slots.Count; i++)
             {
-                if (_slots[i].AiActivity == AiActivityState.Working)
-                {
-                    anyWorking = true;
-                    break;
-                }
+                workingSessions += _slots[i].AiWorkingSessionCount;
             }
         }
 
-        _coreWorkingOrbitGlow.Activity = anyWorking ? AiActivityState.Working : AiActivityState.Idle;
+        // 状態を先に変える（作業中なら最低 1 筋なので、数を後から合わせても筋が途切れない）。
+        _coreWorkingOrbitGlow.Activity = workingSessions > 0 ? AiActivityState.Working : AiActivityState.Idle;
+        _coreWorkingOrbitGlow.SessionCount = workingSessions;
     }
 
     private void ApplySectorVisual(int index)
@@ -3262,7 +3262,8 @@ internal sealed class MicroDialWindow : Window
         var isHovered = _hoveredSectorIndex == index;
         var isWheelSelected = _isExpanded && _wheelSelectActive && _selectedSectorIndex == index;
         var isAssignWaiting = _pendingStoredPanel is not null;
-        var isWorking = slot.AiActivity == AiActivityState.Working;
+        // 完了の青の間も、まだ作業中の会話があれば内側のホタル点滅を続ける。
+        var isWorking = slot.HasAiWorkingSessions;
         var isDone = slot.AiActivity == AiActivityState.Done;
         var isMissing = slot.WindowStatus == SlotWindowStatus.Missing;
         var isLaunching = slot.WindowStatus == SlotWindowStatus.Launching;

@@ -110,199 +110,214 @@ public static class AiHookEventParser
     }
 }
 
-// スロット 1 つ分の AI 状態。作業中のセッションと、まだ見ていない完了を別々に持つ。
-// 作業中は時間では片付けない（長い処理を途中で消さない）。終了・中断の知らせ、次の指示、
-// カードの停止ボタン、ウィンドウを閉じる、手動リセットのいずれかで終わる。
+// スロット 1 つ分の AI 状態。作業中の会話（セッション）と、まだ見ていない完了を別々に持つ。
+// 作業中は時間では片付けない（長い処理を途中で消さない）。終了・中断の知らせ、カードの停止ボタン、
+// ウィンドウを閉じる、手動リセットのいずれかで終わる。
 //
-// 同じウィンドウ・同じツールで複数の会話（セッション）を動かしたとき:
-//   緑の作業中は「そのウィンドウで最後に指示を出したセッション」が終わるまで続ける。
-//   それより前のセッションは「置き換え済み」として覚えておき、そのセッション自身の完了が届いたら
-//   （＝実際に並行して動いていた証拠）、完了の青で知らせつつ、最後のセッションの作業中は消さない（確認すると緑に戻る）。
-//   逆に最後のセッションが先に終わったときは、前のセッションが「まだ動いている」のか「停止ボタンで通知なしに止められた」のかを
-//   フックからは区別できないため、作業中へは戻さない（「動いていないのに実行中のまま」を再発させないため）。
-//   前のセッションがあとで終わったときは、その完了もまた青で知らせる。
+// 同じウィンドウで複数の会話を動かしたとき（VS Code 版 Claude Code の複数タブ、Antigravity の複数エージェント、
+// 別の AI の同時実行など）は、会話ごとに独立して作業中を管理する（2026-12-03 変更）。
+//   ・ある会話が終わったら、その会話だけを作業中から外して完了の青で知らせる。ほかの会話の作業中（緑）は続ける。
+//   ・作業中の会話が 1 つでも残っていれば、完了の青の間も、青を確認したあとも、緑の光の筋を回し続ける
+//     （カードの光の筋は会話 1 つにつき 1 本。AiCardOrbitGlow.SessionCount）。
+//   ・停止ボタンで通知なしに止められた会話は、フックからは「まだ動いている」と見分けられないため残る。
+//     光の筋 1 本として見えるので、カードの停止ボタンで止められる。上限（MaxWorkingSessions）を超えたら古いものから外す。
+//   ・ID で見分けられない完了・中断（空の ID、記録していない ID）は、その AI の作業中の会話が 1 つだけなら
+//     その会話のものとみなして止める（開始と終了で ID が食い違っても取り残さない）。2 つ以上あるときは、
+//     どの会話のことか分からないため、動いている会話の緑を消さない。
 public sealed class AiActivityTracker
 {
-    // 置き換え済みセッションを覚えておく上限。通知なしに止められた会話の ID がたまり続けないようにする。
-    private const int MaxSupersededSessions = 8;
+    // 1 つのウィンドウで同時に追う作業中の会話の上限。超えたら、最後に知らせが届いたのがいちばん古い会話から外す
+    // （通知なしに止められた会話がたまり続けないようにする）。実ログでは Antigravity で 6 会話の同時実行がある。
+    public const int MaxWorkingSessions = 8;
 
-    private readonly HashSet<string> _activeSessions = new(StringComparer.OrdinalIgnoreCase);
-    // 作業中・置き換え済みの各セッションが指示を受けた時刻（置き換え済みセッションが終わったときの、かかった時間に使う）。
-    private readonly Dictionary<string, DateTimeOffset> _sessionStartedAt = new(StringComparer.OrdinalIgnoreCase);
-    // 同じツールの新しいセッションの開始で作業中から外したセッション（古い順）。どちらも SessionId 付きのときだけ覚える。
-    private readonly List<string> _supersededSessions = [];
+    private readonly Dictionary<string, WorkingSession> _workingSessions = new(StringComparer.OrdinalIgnoreCase);
     private bool _needsAttention;
 
     public AiActivityState State => _needsAttention
         ? AiActivityState.Done
-        : _activeSessions.Count > 0 ? AiActivityState.Working : AiActivityState.Idle;
+        : _workingSessions.Count > 0 ? AiActivityState.Working : AiActivityState.Idle;
 
-    // 完了の青を確認したあと、まだ作業中の表示（緑）に戻るセッションが残っているか。ツールチップの案内に使う。
-    public bool HasWorkingSessions => _activeSessions.Count > 0;
+    // 作業中の会話が残っているか。完了の青の間も、残っていれば緑の光の筋を回し続け、確認後は緑の作業中に戻る。
+    public bool HasWorkingSessions => _workingSessions.Count > 0;
+
+    // 作業中の会話の数（カードの光の筋の本数）。
+    public int WorkingSessionCount => _workingSessions.Count;
+
+    // 作業中の会話を AI ごとにまとめた数（ツールチップ用）。早く指示を出した AI から並べる。
+    public IReadOnlyList<(string Tool, int Count)> WorkingToolCounts => _workingSessions.Values
+        .GroupBy(session => session.Tool, StringComparer.OrdinalIgnoreCase)
+        .OrderBy(group => group.Min(session => session.StartedAt))
+        .Select(group => (group.Key, group.Count()))
+        .ToList();
 
     public string LastTool { get; private set; } = string.Empty;
 
-    // 作業中になった時刻（経過時間の表示用）。表示だけに使い、時間で状態を変えることはしない。
-    // 待機・完了から作業中になったとき、または利用者が新しい指示を送ったときに数え始める。
+    // 作業中の経過時間の数え始め。作業中の会話のうち、いちばん早く指示を出した会話の時刻（ほかの会話が終わっても
+    // 時計が巻き戻らないように）。表示だけに使い、時間で状態を変えることはしない。
+    // 各会話は、作業中になったとき、または利用者が同じ会話で新しい指示を送ったときに数え始める。
     // Antigravity はモデルを呼ぶたびに開始（PreInvocation）を送るため、それだけでは数え直さない。
-    public DateTimeOffset? WorkingSince { get; private set; }
+    public DateTimeOffset? WorkingSince => _workingSessions.Count == 0
+        ? null
+        : _workingSessions.Values.Min(session => session.StartedAt);
 
     // まだ見ていない完了（青）の時刻。ツールチップに出し、カルテットハブを再起動しても完了を戻せるよう保存する。
     // 古さは時間で判断しない（時刻を見せて利用者が判断する）。
     public DateTimeOffset? CompletedAt { get; private set; }
 
-    // 完了したタスクにかかった時間（作業中になってから完了まで）。完了の青と一緒に、止まった時計として見せ続ける。
+    // 完了した会話にかかった時間（その会話が作業中になってから完了まで）。完了の青と一緒に、止まった時計として見せ続ける。
     public TimeSpan? CompletedDuration { get; private set; }
 
     // フォーカス表示中（そのウィンドウを見ている最中）に終わっても、終わったことに気づけるよう必ず光らせる。
+    // 表示（状態か、作業中の会話の数）が変わったら true を返す。
     public bool Apply(AiHookEvent hookEvent, DateTimeOffset now)
     {
         var before = State;
+        var beforeCount = _workingSessions.Count;
+        var tool = hookEvent.Tool;
         var hasSessionId = !string.IsNullOrEmpty(hookEvent.SessionId);
-        var key = hasSessionId ? $"{hookEvent.Tool}:{hookEvent.SessionId}" : hookEvent.Tool;
-        // 置き換え済みの前のセッション自身からの知らせか。そのセッションが実際に動いていた（または止まった）ことが
-        // はっきりしているので、最後に指示を出した同じツールのセッションの作業中は消さない。
-        var fromSupersededSession = hasSessionId
-            && hookEvent.Kind is AiHookEventKind.Stop or AiHookEventKind.Interrupt
-            && !_activeSessions.Contains(key)
-            && !_activeSessions.Contains(hookEvent.Tool)
-            && IsSuperseded(key);
+        var key = hasSessionId ? $"{tool}:{hookEvent.SessionId}" : tool;
         switch (hookEvent.Kind)
         {
             case AiHookEventKind.Start:
-                if (_activeSessions.Count == 0 || WorkingSince is null || IsPromptSubmit(hookEvent.EventName))
-                {
-                    WorkingSince = now;
-                }
-
-                if (!_activeSessions.Contains(key) || IsPromptSubmit(hookEvent.EventName) || !_sessionStartedAt.ContainsKey(key))
-                {
-                    _sessionStartedAt[key] = now;
-                }
-
-                // 同一ツールの別セッションが中断未通知のまま残っていると、後続完了の解除時に
-                // 緑の作業中へ戻ってしまうため、同ツールの古いセッションは作業中から外す（置き換え）。
-                // 外したセッションは、そのセッション自身の完了・中断が届いたときに見分けられるよう覚えておく
-                // （新旧どちらも SessionId 付きのときだけ。ID の無いツールは従来どおり置き換えるだけにする）。
-                // 異なるツール（例: Claude と Copilot）は並行動作として残す。
-                SupersedeSessionsForTool(hookEvent.Tool, key, rememberSuperseded: hasSessionId);
-                ForgetSuperseded(key);
-                _activeSessions.Add(key);
-                // 新しく指示を出した＝そのウィンドウを見ている。前の完了の光は役目を終えている。
-                _needsAttention = false;
-                CompletedAt = null;
-                CompletedDuration = null;
-                break;
-            case AiHookEventKind.Stop when fromSupersededSession:
-                // 同じウィンドウで前に指示を出したセッションが、あとのセッションの作業中に終わった（並行して動いていた）。
-                // 完了は青で知らせ、あとのセッションの作業中は残す（青を確認すると緑の作業中へ戻る）。
-                // かかった時間は、終わったそのセッション自身の分にする。
-                CompletedDuration = _sessionStartedAt.TryGetValue(key, out var supersededSince) && now >= supersededSince
-                    ? now - supersededSince
-                    : null;
-                ForgetSuperseded(key);
-                _needsAttention = true;
-                CompletedAt = now;
+                ApplyStart(tool, key, hasSessionId, IsPromptSubmit(hookEvent.EventName), now);
                 break;
             case AiHookEventKind.Stop:
-                // 開始で同ツールのセッションは 1 つに置き換わっている。完了・中断の SessionId が開始と違っても
-                // （ツールが付け直す・空で届くなど）作業中が残らないよう、同ツールの作業中をまとめて止める。
-                // 作業中の時計を止めて、かかった時間を残す（数え始めを知らない完了では残さない）。
-                // 置き換え済みのセッションは作業中へ戻さない（通知なしに止められた会話かもしれないため）。
-                CompletedDuration = WorkingSince is { } since && now >= since ? now - since : null;
-                ForgetSuperseded(key);
-                RemoveSessionsForTool(hookEvent.Tool);
-                _needsAttention = true;
-                CompletedAt = now;
-                break;
-            case AiHookEventKind.Interrupt when fromSupersededSession:
-                // 置き換え済みの前のセッション自身の中断・終了。あとのセッションの作業中は消さない。
-                ForgetSuperseded(key);
-                break;
-            case AiHookEventKind.Interrupt:
-                if (IsSessionEnd(hookEvent.EventName) && !string.IsNullOrEmpty(hookEvent.SessionId))
+            {
+                // 終わった会話だけを作業中から外す。ほかの会話の作業中（緑）は残す。
+                List<WorkingSession> finished;
+                if (hasSessionId && _workingSessions.Remove(key, out var session))
                 {
-                    // セッションの終了は、作業中として記録しているそのセッションのときだけ止める。
-                    // VS Code 版 Codex は次の会話用に空の予備スレッドを先に作り、使わなければ後で終了する。
-                    // その SessionEnd で、同じウィンドウで動いている別スレッドの作業中まで消さない。
-                    // 開始が SessionId なしで届いていた場合（キーがツール名だけ）は、同じセッションとみなして止める。
-                    _activeSessions.Remove(key);
-                    _activeSessions.Remove(hookEvent.Tool);
+                    finished = [session];
                 }
                 else
                 {
-                    // Esc などの中断は、開始と違う SessionId や空で届いても作業中が残らないよう、同ツールをまとめて止める。
-                    RemoveSessionsForTool(hookEvent.Tool);
+                    finished = RemoveUnidentifiedSession(tool);
                 }
 
-                ForgetSuperseded(key);
+                // かかった時間は、終わった会話自身の分にする（数え始めを知らない完了では出さない）。
+                var startedAt = finished.Count > 0 ? finished.Min(item => item.StartedAt) : (DateTimeOffset?)null;
+                CompletedDuration = startedAt is { } since && now >= since ? now - since : null;
+                _needsAttention = true;
+                CompletedAt = now;
+                break;
+            }
+            case AiHookEventKind.Interrupt:
+                if (hasSessionId && _workingSessions.Remove(key))
+                {
+                    // その会話自身の中断・終了・入力待ち（idle_prompt）。光らせず、ほかの会話の作業中も消さない。
+                }
+                else if (hasSessionId && IsSessionEnd(hookEvent.EventName))
+                {
+                    // 作業中として記録していないセッションの終了。VS Code 版 Codex は次の会話用に空の予備スレッドを先に作り、
+                    // 使わなければ後で終了する。その SessionEnd で、同じウィンドウで動いている別スレッドの作業中まで消さない。
+                    // 開始が SessionId なしで届いていた場合（キーがツール名だけ）は、同じセッションとみなして止める。
+                    _workingSessions.Remove(tool);
+                }
+                else
+                {
+                    RemoveUnidentifiedSession(tool);
+                }
+
                 break;
             default:
                 return false;
         }
 
-        LastTool = hookEvent.Tool;
-        ClearWorkingSinceIfIdle();
-        PruneSessionStarts();
-        return before != State;
+        LastTool = tool;
+        return before != State || beforeCount != _workingSessions.Count;
     }
 
-    private bool IsSuperseded(string key) =>
-        _supersededSessions.Exists(existingKey => string.Equals(existingKey, key, StringComparison.OrdinalIgnoreCase));
+    private void ApplyStart(string tool, string key, bool hasSessionId, bool isPromptSubmit, DateTimeOffset now)
+    {
+        if (hasSessionId)
+        {
+            // ID の無い開始で記録していた同じ AI の作業中（キーがツール名だけ）は、どの会話のものか見分けられないため、
+            // ID の付いたこの会話へ置き換える。
+            _workingSessions.Remove(tool);
+        }
+        else
+        {
+            // ID の無い開始は会話を見分けられないため、同じ AI の作業中をこの 1 つにまとめる。
+            RemoveSessionsForTool(tool, exceptKey: key);
+        }
 
-    private void ForgetSuperseded(string key) =>
-        _supersededSessions.RemoveAll(existingKey => string.Equals(existingKey, key, StringComparison.OrdinalIgnoreCase));
+        var isNewSession = !_workingSessions.TryGetValue(key, out var session);
+        if (session is null)
+        {
+            session = new WorkingSession(tool, now);
+            _workingSessions[key] = session;
+        }
+        else if (isPromptSubmit)
+        {
+            session.StartedAt = now;
+        }
 
-    // 同じツールのほかのセッションを作業中から外す。新旧どちらも SessionId 付きなら、置き換え済みとして覚えておく。
-    // SessionId の無い開始が来たツールは ID で見分けられないため、置き換え済みの記録も捨てて従来どおりにする。
-    private void SupersedeSessionsForTool(string tool, string exceptKey, bool rememberSuperseded)
+        session.LastSeenAt = now;
+        TrimToCapacity(key);
+
+        // 新しい指示（同じ会話での次の指示、または新しい会話の始まり）＝そのウィンドウを見ている。前の完了の光は役目を終えている。
+        // 動いている会話の途中の開始（Antigravity のモデル呼び出しごとの PreInvocation）では、ほかの会話の完了の青を消さない。
+        if (isNewSession || isPromptSubmit)
+        {
+            _needsAttention = false;
+            CompletedAt = null;
+            CompletedDuration = null;
+        }
+    }
+
+    // ID で見分けられない完了・中断。その AI の作業中の会話が 1 つだけなら、その会話のものとみなして止める
+    // （開始と終了で ID が食い違う・空で届く場合でも取り残さない。ID の無い開始で記録した分もここで止まる）。
+    // 2 つ以上あるときはどの会話のことか分からないため、動いている会話の緑を消さない。
+    private List<WorkingSession> RemoveUnidentifiedSession(string tool)
+    {
+        var keys = KeysForTool(tool);
+        if (keys.Count != 1)
+        {
+            return [];
+        }
+
+        return _workingSessions.Remove(keys[0], out var session) ? [session] : [];
+    }
+
+    private void RemoveSessionsForTool(string tool, string? exceptKey = null)
+    {
+        foreach (var existingKey in KeysForTool(tool))
+        {
+            if (exceptKey is null || !string.Equals(existingKey, exceptKey, StringComparison.OrdinalIgnoreCase))
+            {
+                _workingSessions.Remove(existingKey);
+            }
+        }
+    }
+
+    private List<string> KeysForTool(string tool)
     {
         if (string.IsNullOrEmpty(tool))
         {
-            return;
+            return [];
         }
 
         var prefix = tool + ":";
-        var replaced = _activeSessions
-            .Where(existingKey => !string.Equals(existingKey, exceptKey, StringComparison.OrdinalIgnoreCase)
-                && (string.Equals(existingKey, tool, StringComparison.OrdinalIgnoreCase)
-                    || existingKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        return _workingSessions.Keys
+            .Where(existingKey => string.Equals(existingKey, tool, StringComparison.OrdinalIgnoreCase)
+                || existingKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        foreach (var existingKey in replaced)
-        {
-            _activeSessions.Remove(existingKey);
-            if (rememberSuperseded && existingKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                ForgetSuperseded(existingKey);
-                _supersededSessions.Add(existingKey);
-            }
-        }
-
-        if (!rememberSuperseded)
-        {
-            _supersededSessions.RemoveAll(existingKey => existingKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-        }
-
-        // 通知なしに止められた会話の ID がたまり続けないよう、古いものから捨てる。
-        while (_supersededSessions.Count > MaxSupersededSessions)
-        {
-            _supersededSessions.RemoveAt(0);
-        }
     }
 
-    // 作業中でも置き換え済みでもなくなったセッションの開始時刻を捨てる。
-    private void PruneSessionStarts()
+    // 通知なしに止められた会話がたまり続けないよう、上限を超えたら最後に知らせが届いたのがいちばん古い会話から外す。
+    private void TrimToCapacity(string keepKey)
     {
-        if (_sessionStartedAt.Count == 0)
+        while (_workingSessions.Count > MaxWorkingSessions)
         {
-            return;
-        }
+            var stalest = _workingSessions
+                .Where(pair => !string.Equals(pair.Key, keepKey, StringComparison.OrdinalIgnoreCase))
+                .MinBy(pair => pair.Value.LastSeenAt);
+            if (stalest.Key is null)
+            {
+                return;
+            }
 
-        foreach (var staleKey in _sessionStartedAt.Keys
-            .Where(existingKey => !_activeSessions.Contains(existingKey) && !IsSuperseded(existingKey))
-            .ToList())
-        {
-            _sessionStartedAt.Remove(staleKey);
+            _workingSessions.Remove(stalest.Key);
         }
     }
 
@@ -312,30 +327,8 @@ public sealed class AiActivityTracker
     private static bool IsSessionEnd(string eventName) =>
         eventName.Trim().Equals("sessionend", StringComparison.OrdinalIgnoreCase);
 
-    private void ClearWorkingSinceIfIdle()
-    {
-        if (_activeSessions.Count == 0)
-        {
-            WorkingSince = null;
-        }
-    }
-
-    private void RemoveSessionsForTool(string tool, string? exceptKey = null)
-    {
-        if (string.IsNullOrEmpty(tool))
-        {
-            return;
-        }
-
-        var prefix = tool + ":";
-        _activeSessions.RemoveWhere(existingKey =>
-            (exceptKey is null || !string.Equals(existingKey, exceptKey, StringComparison.OrdinalIgnoreCase))
-            && (string.Equals(existingKey, tool, StringComparison.OrdinalIgnoreCase)
-                || existingKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
-    }
-
     // パネルでフォーカス表示を切り替えた（1 面フォーカスにした／4 面表示へ戻した）ので完了の光を消す。
-    // 作業中のセッションが残っていれば作業中へ戻る。
+    // 作業中の会話が残っていれば作業中へ戻る。
     public bool Acknowledge()
     {
         if (!_needsAttention)
@@ -367,31 +360,38 @@ public sealed class AiActivityTracker
 
     // 利用者がカードの停止ボタンで作業中の表示を止めた。停止ボタンや Esc で中断しても
     // 終了の知らせを送らないツール（Copilot、VS Code 版の Claude Code、Antigravity の一部）があるため。
-    // 作業中のときだけ働き、次の指示（開始）でまた作業中になる。AI の処理そのものは止めない。
+    // 作業中の会話があるときだけ働き（完了の青の間も、まだ回っている緑の光の筋を止められる）、完了の青は消さない。
+    // 次の指示（開始）でまた作業中になる。AI の処理そのものは止めない。
     public bool StopWorking()
     {
-        if (State != AiActivityState.Working)
+        if (_workingSessions.Count == 0)
         {
             return false;
         }
 
-        _activeSessions.Clear();
-        WorkingSince = null;
-        PruneSessionStarts();
+        _workingSessions.Clear();
         return true;
     }
 
     public bool Reset()
     {
         var before = State;
-        _activeSessions.Clear();
-        _supersededSessions.Clear();
-        _sessionStartedAt.Clear();
-        WorkingSince = null;
+        _workingSessions.Clear();
         _needsAttention = false;
         CompletedAt = null;
         CompletedDuration = null;
         return before != State;
+    }
+
+    private sealed class WorkingSession(string tool, DateTimeOffset startedAt)
+    {
+        public string Tool { get; } = tool;
+
+        // その会話が作業中になった（または同じ会話で新しい指示を受けた）時刻。
+        public DateTimeOffset StartedAt { get; set; } = startedAt;
+
+        // その会話から最後に開始の知らせが届いた時刻。上限を超えたときに外す順番に使う。
+        public DateTimeOffset LastSeenAt { get; set; } = startedAt;
     }
 }
 
