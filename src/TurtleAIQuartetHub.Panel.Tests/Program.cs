@@ -73,6 +73,7 @@ await LaunchPresentationTests.RunAsync(failures);
 MinimizeAnimationTests.Run(failures);
 RestoreAnimationTests.Run(failures);
 MicroDialTests.Run(failures);
+ToolTipLayoutTests.Run(failures);
 await FocusSwitchBackgroundRestoreTests.RunAsync(failures);
 await ForegroundActivationTests.RunAsync(failures);
 await ManualMinimizeFocusSwitchTests.RunAsync(failures);
@@ -113,6 +114,7 @@ Console.WriteLine($"起動演出・ステルス起動・一斉表示のチェッ
 Console.WriteLine($"最小化のタスクバー吸い込み演出のチェックに合格しました ({MinimizeAnimationTests.Count}/{MinimizeAnimationTests.Count})。");
 Console.WriteLine($"最小化からの復元演出のチェックに合格しました ({RestoreAnimationTests.Count}/{RestoreAnimationTests.Count})。");
 Console.WriteLine($"極小表示（円形オービット・ダイヤル）のチェックに合格しました ({MicroDialTests.Count}/{MicroDialTests.Count})。");
+Console.WriteLine($"ツールチップの見た目・日本語の折り返しチェックに合格しました ({ToolTipLayoutTests.Count}/{ToolTipLayoutTests.Count})。");
 Console.WriteLine($"フォーカス切替時の背面復元・Z順維持チェックに合格しました ({FocusSwitchBackgroundRestoreTests.Count}/{FocusSwitchBackgroundRestoreTests.Count})。");
 Console.WriteLine($"フォアグラウンド前面化・ロック突破チェックに合格しました ({ForegroundActivationTests.Count}/{ForegroundActivationTests.Count})。");
 Console.WriteLine($"手動最小化後のフォーカス切替チェックに合格しました ({ManualMinimizeFocusSwitchTests.Count}/{ManualMinimizeFocusSwitchTests.Count})。");
