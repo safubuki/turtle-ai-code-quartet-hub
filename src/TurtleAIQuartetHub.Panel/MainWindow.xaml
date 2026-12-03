@@ -125,14 +125,8 @@
       <Setter Property="Cursor" Value="Arrow" />
       <Setter Property="ToolTip">
         <Setter.Value>
-          <ToolTip Content="{Binding PlacementTarget.DataContext.DisplayTitle, RelativeSource={RelativeSource Self}}">
-            <ToolTip.ContentTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding}" MaxWidth="420"
-                           TextWrapping="Wrap" TextTrimming="None" />
-              </DataTemplate>
-            </ToolTip.ContentTemplate>
-          </ToolTip>
+          <!-- 長いタイトルの折り返しは App.xaml の共通ツールチップ（WrappedToolTipText）に任せる。 -->
+          <ToolTip Content="{Binding PlacementTarget.DataContext.DisplayTitle, RelativeSource={RelativeSource Self}}" />
         </Setter.Value>
       </Setter>
       <Setter Property="ToolTipService.IsEnabled" Value="{Binding IsReadOnly, RelativeSource={RelativeSource Self}}" />

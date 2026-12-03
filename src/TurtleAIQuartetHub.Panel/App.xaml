@@ -1,6 +1,7 @@
 ﻿<Application x:Class="TurtleAIQuartetHub.Panel.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:TurtleAIQuartetHub.Panel"
              ShutdownMode="OnExplicitShutdown">
   <!-- ShutdownMode を OnExplicitShutdown にして、フォーカス名オーバーレイ等の補助 Window が
        一時的に最後の Window になった瞬間（リモート接続の切断/再接続でセッションが揺らいだ時など）に
@@ -8,5 +9,75 @@
        終了はメインウィンドウのクローズ時に明示 Shutdown() で行うため、ユーザーから見た挙動
        （パネルを閉じたら終わる）は従来どおり変わらない。 -->
   <Application.Resources>
+    <!-- ツールチップ共通の見た目。Windows 既定の白帯ではなく、パネルと同じ黒地＋緑の縁取りにそろえる。
+         Application に置くので、本体・極小ダイヤル・右クリックメニューなどコードで作る部品のツールチップにも効く。
+         文字列のツールチップは WrappedToolTipText が日本語の区切り（文末・読点・文節）で折り返す。 -->
+    <DataTemplate x:Key="ToolTipTextTemplate">
+      <local:WrappedToolTipText Text="{Binding}" MaxLineWidth="360" LineGap="3" />
+    </DataTemplate>
+    <local:ToolTipContentTemplateSelector x:Key="ToolTipContentTemplateSelector"
+                                          TextTemplate="{StaticResource ToolTipTextTemplate}" />
+
+    <Style TargetType="ToolTip">
+      <Setter Property="OverridesDefaultStyle" Value="True" />
+      <Setter Property="HasDropShadow" Value="False" />
+      <Setter Property="Foreground" Value="#E6EEE8" />
+      <Setter Property="Background">
+        <Setter.Value>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#18211C" Offset="0" />
+            <GradientStop Color="#111613" Offset="1" />
+          </LinearGradientBrush>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="BorderBrush">
+        <Setter.Value>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#3F9466" Offset="0" />
+            <GradientStop Color="#2A5A40" Offset="0.45" />
+            <GradientStop Color="#233629" Offset="1" />
+          </LinearGradientBrush>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="11,7,11,7" />
+      <Setter Property="FontFamily" Value="Segoe UI" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Normal" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+      <Setter Property="UseLayoutRounding" Value="True" />
+      <Setter Property="SnapsToDevicePixels" Value="True" />
+      <Setter Property="ContentTemplateSelector" Value="{StaticResource ToolTipContentTemplateSelector}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToolTip">
+            <!-- 影の描画分だけ外側に余白を取る（ツールチップの窓は中身の大きさで切り取られるため）。 -->
+            <Grid Margin="8,4,8,12">
+              <!-- 影は文字と別の層に付ける。文字の親に効果を付けると ClearType が切れて文字がにじむ。 -->
+              <Border CornerRadius="7"
+                      Background="#111613">
+                <Border.Effect>
+                  <DropShadowEffect Color="#000000"
+                                    BlurRadius="14"
+                                    ShadowDepth="3"
+                                    Direction="270"
+                                    Opacity="0.55" />
+                </Border.Effect>
+              </Border>
+              <Border Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="7"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Border>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Application.Resources>
 </Application>
