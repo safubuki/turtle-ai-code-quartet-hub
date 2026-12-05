@@ -114,17 +114,12 @@ turtle-ai-quartet-hub/
     design/
     development/
     investigations/
-    release/
-      store-readiness.md
-      release-notes-draft.md
-      store-listing-draft.md
     assets/
 ```
 
 ## 7. QA 方針
 
 - `dotnet build .\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csproj --artifacts-path <temp>` でビルドする。
-- `.\scripts\Test-StoreReadiness.ps1` でストア向けの基本ファイルと設定を確認する。
 - `rg` で `AiStatus`、AI 状態検出（推定）サービス、外周オーバーレイ、smoke tool の参照が戻っていないことを確認する。
 - UI 確認では、スロット選択枠が残り、AI 状態ピルが出ないこと、および作業中は枠線上を回る一筋の緑の LED 光、完了はカード枠・地・A〜D アイコン（極小表示はタイル自体）の少し早めの青いホタル点滅で視認でき、IDE / CLI の枠内へ青が食い込まないことを見る。
 

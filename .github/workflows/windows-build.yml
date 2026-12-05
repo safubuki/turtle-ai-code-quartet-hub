@@ -26,7 +26,3 @@ jobs:
       - name: Build solution
         shell: pwsh
         run: dotnet build .\TurtleAIQuartetHub.sln
-
-      - name: Store readiness check
-        shell: pwsh
-        run: .\scripts\Test-StoreReadiness.ps1

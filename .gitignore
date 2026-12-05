@@ -24,3 +24,4 @@ scripts/Invoke-AiStatusSmoke.*.ps1
 *.msixbundle
 *.pfx
 *.wapproj.user
+debug.log

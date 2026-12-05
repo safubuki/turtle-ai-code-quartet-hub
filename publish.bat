@@ -41,7 +41,7 @@ if errorlevel 1 (
 )
 
 if defined SIGN_RELEASE (
-    powershell.exe -NoProfile -File "scripts\Sign-Release.ps1" -Mode Preflight
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "scripts\Sign-Release.ps1" -Mode Preflight
     if errorlevel 1 (
         echo [ERROR] Signed release preflight failed.
         goto :failed
@@ -133,14 +133,14 @@ if not exist "%OUTPUT%\config\turtle-ai-quartet-hub.example.json" (
 )
 
 if defined SIGN_RELEASE (
-    powershell.exe -NoProfile -File "scripts\Sign-Release.ps1" -Mode Sign
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "scripts\Sign-Release.ps1" -Mode Sign
     if errorlevel 1 (
         echo [ERROR] Release signing failed.
         goto :failed
     )
 ) else (
-    powershell.exe -NoProfile -File "scripts\Sign-Release.ps1" -Mode Inspect
-    if errorlevel 1 echo [WARN] Could not inspect the signature. Check it before distribution.
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "scripts\Test-LaunchBlockers.ps1" -ExecutablePath "%OUTPUT%\TurtleAIQuartetHub.exe"
+    if errorlevel 1 echo [WARN] Could not check the signature and launch blockers. Check them before distribution.
 )
 
 echo.

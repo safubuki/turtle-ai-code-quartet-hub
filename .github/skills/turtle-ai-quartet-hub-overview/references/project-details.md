@@ -14,7 +14,7 @@
 
 ## 技術スタック
 - アプリ本体: C#, .NET 10, WPF
-- パッケージ: MSIX / Windows Application Packaging Project
+- 配布: `publish.bat` で作る自己完結型の単一 exe。個人の複数 PC でローカルに使うだけで、Microsoft Store には出さない（2026-12-06 に取りやめ。理由は `implementation-patterns.md` §18）
 - 補助スクリプト: PowerShell
 - 主な API: Win32 P/Invoke, System.Text.Json
 
@@ -76,8 +76,7 @@
 - 通常実行: `dotnet run --project .\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csproj`
 - ビルド: `.\scripts\Build-Panel.ps1`
 - 開発実行: `.\scripts\Build-Panel.ps1 -Run`
-- Store readiness: `.\scripts\Test-StoreReadiness.ps1`
-- ローカル MSIX: `.\scripts\New-LocalMsixPackage.ps1`
+- 起動を止める Windows 設定の確認: `.\scripts\Test-LaunchBlockers.ps1`
 
 ## Windows 補助アプリボタン（2026-09-28 更新）
 - 標準表示と縮小表示では同じ `AuxiliaryApplications` を使用する。表示する既定ボタンは `GPT/Codex`、Claude、Antigravity2 の順で、ChatGPT Classic の `chatgpt-app` ボタンは表示しない。
@@ -117,7 +116,7 @@
 - 読み取り専用画面は原文・改行を保持し、選択・コピーと縦横スクロールが可能。表示上限は256Ki文字で、省略時は明記する。閲覧では設定・フォルダ・バックアップを作成しない。閉じると表示内容を破棄する。
 ## ドキュメントの入口と配置（2026-11-12 整理）
 - 入口は `docs/index.md`。各ファイルの目的と、資料の年代・草案/調査記録としての位置付けを一覧化する。
-- 利用ガイド `docs/guides/`、設計・実装計画 `docs/design/`、開発・検証 `docs/development/`、公開・Store `docs/release/`、不具合調査 `docs/investigations/` に分類。ドキュメント用のSVG・画像は `docs/assets/` に置く。
+- 利用ガイド `docs/guides/`、設計・実装計画 `docs/design/`、開発・検証 `docs/development/`、不具合調査 `docs/investigations/` に分類。ドキュメント用のSVG・画像は `docs/assets/` に置く。
 - AIフックの設定・通知経路・状態表示は `docs/guides/ai-notification-hooks.md`。通知経路図と状態図のSVGを本文から相対パスで参照する。設定済みと通知の疎通、応答終了と作業成功、Claude/Codexのバックアップ、Copilot専用JSON、Grok専用JSONの扱いを区別して説明する。
 - 旧docs直下のファイル名は維持してカテゴリ内へ移動した。古いパスを見かけた場合もindex内の同じ名前から移動先を確認できる。
 ## 設定内のフック図解ガイド（2026-11-12 追加）
