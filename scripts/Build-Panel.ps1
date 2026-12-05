@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$ProjectPath = ".\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csproj",
     [string]$ArtifactsRoot = ".\.build-tmp\panel-dev",
     [string]$Configuration = "Debug",
@@ -63,7 +63,21 @@ if ($LASTEXITCODE -ne 0) {
 $exePath = Find-BuiltExecutable -ArtifactsPath $artifactsPath
 Write-Host "BuiltExe: $exePath"
 
+# Smart App Control など、この exe の起動を止める Windows の設定があれば、起動前に理由と対処を表示する。
+$launchBlockerScript = Join-Path $PSScriptRoot "Test-LaunchBlockers.ps1"
+try {
+    & $launchBlockerScript -ExecutablePath $exePath -OnlyWhenBlocked
+} catch {
+    Write-Warning "起動を止める設定の確認に失敗しました: $($_.Exception.Message)"
+}
+
 if ($Run) {
-    Start-Process -FilePath $exePath | Out-Null
+    try {
+        Start-Process -FilePath $exePath | Out-Null
+    } catch {
+        Write-Host "起動できませんでした: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "原因の確認: .\scripts\Test-LaunchBlockers.ps1 -ExecutablePath `"$exePath`""
+        exit 1
+    }
     Write-Host "Started: $exePath"
 }

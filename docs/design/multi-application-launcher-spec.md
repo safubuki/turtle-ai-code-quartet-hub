@@ -191,4 +191,4 @@ Codex / Claude / Antigravity2 の Windows アプリ版は CLI とは別扱いで
 - `Launch Quartet` ボタンが標準表示の下部で見切れない。
 - 集中表示中に他アプリが上に重なった場合、同じスロットボタンで集中表示を維持したまま前面復帰する。
 - ドラッグアンドドロップでカードを移動中に、マウスカーソルがスロット上へ移動しても集中表示へ切り替わらない。
-- `.\scripts\Build-Panel.ps1` と `.\scripts\Test-StoreReadiness.ps1` が成功する。
+- `.\scripts\Build-Panel.ps1` が成功する。

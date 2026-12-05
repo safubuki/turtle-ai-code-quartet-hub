@@ -198,9 +198,11 @@
 ## 18. Smart App Control 向け配布署名（2026-09-27 追加）
 - **現象と原因**: `dist/turtle-ai-quartet-hub/TurtleAIQuartetHub.exe` は通常の `dotnet publish` では未署名となり、この PC の CodeIntegrity Operational ログに ID 3033 / 3077 の署名要件違反として記録された。Zone.Identifier はなくても Smart App Control はブロックする。開発用 `AIUsageChecker Dev` 証明書は自己署名で、配布の信頼には使わない。
 - **発生時期の調査**: Smart App Control の強制ポリシーは少なくとも 2026-08-25 に別の未署名バイナリをブロックしていた。今回の `dist` の単一ファイル exe は 2026-09-27 16:13 に更新され、同じパスがブロックされた最初の記録は 16:28。ユーザーは以前も同じ `dist` のパスから起動できていたため、パスの違いは原因ではない。旧ファイルは上書き済みでハッシュを比較できないが、Smart App Control はクラウド判定で未署名 exe を許可する場合があり、新しいビルドの評価が変わった可能性がある。
-- **手順**: `publish.bat` の通常発行では `scripts/Sign-Release.ps1 -Mode Inspect` が署名状態を表示する。認証局発行のコード署名証明書がある場合だけ、`TURTLE_CODE_SIGN_THUMBPRINT` と `TURTLE_CODE_SIGN_TIMESTAMP_URL` を指定し `publish.bat --sign` を実行する。発行前に証明書の EKU・秘密鍵・有効期限・チェーン・失効を検査し、発行後に SignTool の署名・検証と Authenticode の状態確認を行う。
+- **手順**: `publish.bat` の通常発行では `scripts/Test-LaunchBlockers.ps1 -ExecutablePath` が署名状態と発行した PC の起動ブロック設定を表示する（`Sign-Release.ps1 -Mode Inspect` は手動確認用に残す）。認証局発行のコード署名証明書がある場合だけ、`TURTLE_CODE_SIGN_THUMBPRINT` と `TURTLE_CODE_SIGN_TIMESTAMP_URL` を指定し `publish.bat --sign` を実行する。発行前に証明書の EKU・秘密鍵・有効期限・チェーン・失効を検査し、発行後に SignTool の署名・検証と Authenticode の状態確認を行う。
 - **通常発行の確認**: 署名状態の表示に失敗しても発行済みファイルは成功として扱い、配布前の手動確認を促す警告を出す。`--sign` では署名・検証の失敗をエラーとして維持する。
-- **注意**: 自己署名や Windows 全体の保護解除を解決手段として扱わない。CA 署名でも実機上の Smart App Control 判定を確認する。Store の MSIX 配布は Store 側の署名が必要で、ローカル MSIX の自己署名とは別物。
+- **注意**: 自己署名を解決手段として扱わない。Smart App Control の設定はアプリやスクリプトから変えず、オフにするかは利用者が決める（個人で複数 PC に入れる使い方では、各 PC で利用者がオフにするのが現実的）。CA 署名でも実機上の Smart App Control 判定を確認する。
+- **別 PC でのビルド（2026-12-06 追加）**: 開発機は Smart App Control をオフにしたので起動できるが、クローンしてビルドした別の PC（オンのまま）では未署名 exe が止められた。コードでは回避できない（回避できればマルウェアも通る）ため、`scripts/Test-LaunchBlockers.ps1` で原因を判定して案内する。判定は `HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy\VerifiedAndReputablePolicyState`（0=オフ、1=オン、2=評価モード。なければ `Get-MpComputerStatus` の `SmartAppControlState`）、「アプリの入手先の選択」（ポリシー `ConfigureAppInstallControl` を優先し、なければ `Explorer\AicEnabled`。`StoreOnly` だけを阻害扱い）、exe の Authenticode、CodeIntegrity の 3033/3076/3077 のうちアプリ名を含む記録。設定は変えない。`Build-Panel.ps1` は `-OnlyWhenBlocked` で呼び、止める設定があるときだけ起動前に表示し、`-Run` の起動失敗も理由の確認方法を示して終了コード 1 にする。オフにするかは利用者の判断として案内に留める。他人へ配る場合は CA 署名でしか解決しない。日本語を含む PowerShell スクリプトは Windows PowerShell 5.1 が ANSI として読まないよう BOM 付き UTF-8 にする。初めての PC の既定の実行ポリシーで止まらないよう、`publish.bat` から呼ぶスクリプトには `-ExecutionPolicy Bypass` を付ける。
+- **Store 公開の取りやめ（2026-12-06）**: 利用者の判断で Microsoft Store への公開をやめ、個人の複数 PC でローカルに使うだけにした。MSIX ではハブが AppData に新しく作るファイルが `Packages\<PFN>\LocalCache` へ振り替えられ、ハブが起動した VS Code・ターミナル・AI CLI も既定ではハブのパッケージの中で動く（振り替えと Store 更新の妨げが及ぶ）。他のアプリを起動・操作するこのアプリには合わず、EXE/MSI で出すには有料のコード署名証明書が要る。パッケージプロジェクト、`Test-StoreReadiness.ps1`・`New-LocalMsixPackage.ps1`、`docs/release/`、`PRIVACY.md`・`SUPPORT.md`、`assets/store/` は削除した（内容は git の履歴から取り出せる）。利用者が頼まない限り、Store・MSIX 対応を提案しない。
 
 ## 19. 極小表示からの直接切り替え（2026-09-27 追加）
 - **ファイル**: `MainWindow.xaml`, `MainWindow.xaml.cs`
@@ -369,7 +371,7 @@
 - **サイズ調整後の確認**: 6モーダルすべて30×30・描画中心（15,15）を確認し、既存Click結線と端寄りのヒット領域を保持。本体/控え一覧の元の値との照合、本体ビルド警告/エラー0、システムモニタと設定画面の非表示描画でバランスを確認した。
 ## docs 整理時の参照と図版（2026-11-12 追加）
 - `README.md` と `docs/index.md` を入口にし、移動した各資料にもindexへの戻りリンクを置く。既存16資料を5分類へ移動し、新しいフックガイドを追加した。調査時点の検証結果やStore草案を、現行状態の保証として扱わない。
-- ファイル移動時は、Markdownの相対リンクだけでなく、`scripts/Test-StoreReadiness.ps1` の必須ファイル4件、README/IMPLEMENTATION_PLANの案内、診断サービス/画面のコメント、overview内のパスも更新する。本文のコマンド例はリポジトリルート起点を維持する。
+- ファイル移動時は、Markdownの相対リンクだけでなく、README/IMPLEMENTATION_PLANの案内、診断サービス/画面のコメント、overview内のパスも更新する。本文のコマンド例はリポジトリルート起点を維持する。
 - フック図は自己完結SVG（外部画像・スクリプトなし）。図中の日本語と線をブラウザでレンダリングし、キャンバス外にはみ出す文字がないことを確認する。元SVGは `docs/assets/`、一時PNG/検証レポートは `.build-tmp/docs-organization/`。
 - 確認: docs18 Markdown（indexを含む）とREADME/IMPLEMENTATION_PLANのローカルリンク93件で欠落0、全資料がindexに掲載、必須Store文書4件の存在とスクリプト構文に問題なし。SVG2枚はXMLと表示を確認し、外部参照/文字はみ出し0。
 

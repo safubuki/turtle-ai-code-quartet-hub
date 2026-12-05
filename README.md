@@ -85,6 +85,31 @@ dotnet run --project .\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csp
 
 `dotnet build` と `dotnet run` は既定の `src\TurtleAIQuartetHub.Panel\bin\Debug\net10.0-windows` を使うため、その場所の exe が起動中だとロックで失敗することがあります。反復確認では `Build-Panel.ps1` か `--artifacts-path` を使ってください。
 
+初めて PowerShell スクリプトを使う PC で「このシステムではスクリプトの実行が無効になっている」と表示された場合は、次のように実行します。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-Panel.ps1 -Run
+```
+
+### 別の PC でビルドした exe が起動できないとき
+
+別の PC でクローンしてビルドすると、起動したときに Windows に止められることがあります。原因の多くは Smart App Control です。この機能は、署名がなく、Microsoft のクラウドでも安全と判断できない exe の起動を止めます。自分でビルドした exe はビルドのたびに中身が変わるため、この機能がオンの PC ではほぼ必ず止められます。ビルドやコードの不具合ではありません。
+
+`Build-Panel.ps1` と `publish.bat` は、ビルドした PC で起動を止める設定を見つけると、理由と対処を表示します。手動で確かめるときは次を実行します。
+
+```powershell
+.\scripts\Test-LaunchBlockers.ps1 -ExecutablePath <exe のパス>
+```
+
+対処は次のどれかです。
+
+| 状況 | 対処 |
+| --- | --- |
+| 自分の PC で使う（別の PC も同じ） | Windows セキュリティ > アプリとブラウザーの制御 > スマート アプリ コントロールの設定 を「オフ」にする。2026年4月以降の更新が入った Windows 11 なら、あとからオンに戻せる。それより前の Windows では、オンに戻すには PC の初期化が必要 |
+| 署名して使う | 信頼された認証局のコード署名証明書で署名する（[Smart App Control とコード署名](#smart-app-control-とコード署名)） |
+
+「アプリの入手先の選択」が「Microsoft Store のみ」の PC では、「Microsoft 検証済みアプリではありません」と表示されて止められることもあります。この場合は、設定 > アプリ > アプリの詳細設定 > アプリの入手先の選択 を「場所を選ばない」にします。上のスクリプトはこの設定も確かめます。
+
 ## 基本操作
 
 1. A-D の各スロットにワークスペースを登録します。
@@ -225,20 +250,6 @@ Copy-Item .\config\turtle-ai-quartet-hub.example.json (Join-Path $configDir 'tur
 - アプリ独自の利用状況送信は行いません。
 - AI の作業通知は、PC 内の名前付きパイプでツール名・イベント名・作業フォルダ・セッション ID だけを受け取ります。プロンプトや応答の内容は受け取らず、外部へも送りません。
 
-## 確認用コマンド
-
-Store 公開準備の確認:
-
-```powershell
-.\scripts\Test-StoreReadiness.ps1
-```
-
-ローカル確認用 MSIX の生成:
-
-```powershell
-.\scripts\New-LocalMsixPackage.ps1
-```
-
 ## 配布ビルド
 
 Windows で自己完結型の win-x64 exe を作る場合は、リポジトリ直下の `publish.bat` をダブルクリックします。コマンドからも実行できます。
@@ -257,7 +268,7 @@ Windows で自己完結型の win-x64 exe を作る場合は、リポジトリ�
 
 ### Smart App Control とコード署名
 
-通常の `publish.bat` が作る exe は未署名です。Windows の Smart App Control はクラウドで安全と判断できた exe は通しますが、判断できない未署名 exe はブロックします。コードや発行内容が変わって exe のハッシュが変わると、以前の exe が起動できても新しい exe の起動は保証されません。バッチは署名状態を確認して警告します。ローカル MSIX 用の開発用自己署名証明書も、この問題の解決には使えません。
+通常の `publish.bat` が作る exe は未署名です。Windows の Smart App Control はクラウドで安全と判断できた exe は通しますが、判断できない未署名 exe はブロックします。コードや発行内容が変わって exe のハッシュが変わると、以前の exe が起動できても新しい exe の起動は保証されません。バッチは、exe の署名状態と、発行した PC で起動を止める設定（`scripts\Test-LaunchBlockers.ps1`）を確認して表示します。自己署名の証明書では、この問題は解決しません。
 
 配布用 exe を署名するには、Microsoft Trusted Root Program に含まれる認証局が発行したコード署名証明書を Windows の `CurrentUser/My` または `LocalMachine/My` に用意し、証明書の秘密鍵へアクセスできる状態にします。証明書の拇印と、発行元が指定する RFC 3161 タイムスタンプ URL を環境変数に設定して発行します。秘密鍵や証明書のパスワードはリポジトリに保存しません。
 
@@ -270,8 +281,6 @@ Get-AuthenticodeSignature .\dist\turtle-ai-quartet-hub\TurtleAIQuartetHub.exe
 
 `--sign` は証明書の用途、有効期限、信頼チェーン、失効状態を確認し、SHA-256 で署名・タイムスタンプ後に署名を検証します。証明書がない場合や署名に失敗した場合は配布成功と表示しません。署名後に exe を変更すると署名が無効になるため、ファイルの加工は署名前に済ませてください。署名済みでも別のセキュリティ判定が行われる可能性があるため、配布前には Smart App Control が有効な端末で起動を確認します。
 
-Microsoft Store の MSIX として公開する場合は Store 側で署名されます。Store 用の準備は [MSIX パッケージング手順](docs/release/msix-packaging-guide.md) を参照してください。
-
 手動で発行する場合は次のコマンドも使えます。
 
 ```powershell
@@ -282,15 +291,7 @@ dotnet publish .\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csproj -c
 
 - [ドキュメント一覧](docs/index.md): 目的別の資料案内と、各ファイルの内容
 - [AI の作業通知：フック設定と通知の流れ](docs/guides/ai-notification-hooks.md): 設定場所・アプリへの通知経路・バッジ表示を SVG 図で解説
-- [PRIVACY.md](PRIVACY.md): プライバシーポリシー草案
-- [SUPPORT.md](SUPPORT.md): サポート案内草案
 - [docs/design/multi-application-launcher-spec.md](docs/design/multi-application-launcher-spec.md): 複数アプリケーション起動対応 仕様書
-- [docs/release/store-release-todo.md](docs/release/store-release-todo.md): Store 公開 TODO / 現状把握（ソフト面・リリース面の進捗一覧）
-- [docs/release/store-readiness.md](docs/release/store-readiness.md): Microsoft Store 公開前チェック
-- [docs/release/store-listing-draft.md](docs/release/store-listing-draft.md): Store 掲載文案
-- [docs/release/msix-packaging-guide.md](docs/release/msix-packaging-guide.md): MSIX パッケージング手順
-- [docs/release/release-notes-draft.md](docs/release/release-notes-draft.md): リリースノート草案
-- [assets/store/README.md](assets/store/README.md): Store 画像素材チェック
 
 ## ライセンス
 

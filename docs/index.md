@@ -13,7 +13,6 @@ Turtle AI Code Quartet Hub の資料を、目的別にまとめています。�
 | データ容量が増えた原因や診断コードを調べたい | [容量の解析・診断コード一覧](guides/data-folder-diagnostics.md) |
 | IDE・CLI の起動やスロット管理の設計を知りたい | [複数アプリケーション起動の仕様](design/multi-application-launcher-spec.md) |
 | 画面を安全に検証したい | [WPF UI の検証手順](development/wpf-ui-validation.md) |
-| Store 公開・パッケージ作成の資料を探したい | 下の「リリース・Store」の一覧 |
 
 ## フォルダの役割
 
@@ -23,7 +22,6 @@ docs/
 ├── guides/           ← 利用方法・機能の仕組み・診断コード
 ├── design/           ← 設計仕様・実装計画・検証記録
 ├── development/      ← 開発・画面検証の手順
-├── release/          ← MSIX・Store 公開手順・提出用の草案
 ├── investigations/   ← 不具合の原因調査・修正の経緯
 └── assets/           ← ドキュメントから参照する SVG・画像
 ```
@@ -50,19 +48,6 @@ docs/
 |---|---|
 | [wpf-ui-validation.md](development/wpf-ui-validation.md) | 実ウィンドウや利用者の保存状態へ影響を与えず、WPF 画面を非表示で描画・検証する手順。 |
 
-## リリース・Store — `release/`
-
-公開手続き・準備状況・提出用の文章を分けて管理しています。草案やチェックリストの完了状況は記録時点のもので、現在の公開状況を示すものではありません。
-
-| ファイル | この資料の内容・位置付け |
-|---|---|
-| [msix-packaging-guide.md](release/msix-packaging-guide.md) | このリポジトリの MSIX 構成、パッケージの生成、署名、Windows App Certification Kit による確認の手順。 |
-| [WindowsAppsStoreリリース手順.md](release/WindowsAppsStoreリリース手順.md) | アカウント登録から Partner Center への提出・認定・公開後の更新までをまとめた実務手順書。2026-04-26 時点の記録を含む。 |
-| [store-readiness.md](release/store-readiness.md) | Store 公開前に、リポジトリ内で準備・確認する項目のチェックリスト。 |
-| [store-release-todo.md](release/store-release-todo.md) | 初回公開候補 1.0.0 のソフトウェア準備と公開手続きを整理した進捗表。2026-06-20 時点の記録で、解消済みの指摘も残る。 |
-| [store-listing-draft.md](release/store-listing-draft.md) | Store 掲載用のアプリ説明、依存関係、プライバシー・サポート表記の草案。 |
-| [release-notes-draft.md](release/release-notes-draft.md) | Microsoft Store や GitHub Releases に掲載する、初回公開リリースノートの草案。 |
-
 ## 不具合調査・修正記録 — `investigations/`
 
 調査当時の現象・原因・修正内容・検証範囲を残した資料です。記載された環境固有のパス、テスト件数、未検証事項は、その調査時点の記録として読んでください。
@@ -88,7 +73,7 @@ docs/
 | [animation-five-layer-architecture.svg](assets/animation-five-layer-architecture.svg) | 中央 HUD〜黒い全画面シールド〜裏の実ウィンドウの 5 層 Z 順構造と、起動・終了タイムラインの違い。 |
 | [animation-wpf-pitfalls-and-failsafe.svg](assets/animation-wpf-pitfalls-and-failsafe.svg) | WPF で必ず避けるべき 5 大落とし穴と、黒画面残留・操作不能を防ぐ 5 重フェイルセーフ構造。 |
 
-SVG は [フック設定の解説](guides/ai-notification-hooks.md) から画像として参照しています。ブラウザで開いたり拡大したりしても、文字や線が鮮明に表示されます。Store 掲載用の画像は、別の [リポジトリ直下の assets/store](../assets/store/README.md) で管理しています。
+SVG は [フック設定の解説](guides/ai-notification-hooks.md) から画像として参照しています。ブラウザで開いたり拡大したりしても、文字や線が鮮明に表示されます。
 
 ## 読むとき・追加するときの目安
 
