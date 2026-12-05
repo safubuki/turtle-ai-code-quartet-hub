@@ -592,7 +592,7 @@
 - **ファイル**: `MainWindow.xaml.cs`（`GetCenterAnchoredBounds`）
 - **ユーザー指示**: 標準⇔縮小の切り替えは、押したボタンの位置を保つため右上基準にしていたが、大きさが変わるとウィンドウの位置が大きくずれて使いにくい。中心を保って拡大縮小する一般的な動きにする。極小表示は常に画面中央。
 - **対策**: `GetCompactModeBounds` / `GetStandardModeRestoreBounds`（右端・上端を保つ）を廃止し、切り替え前の物理 px の境界の中心を保つ `GetCenterAnchoredBounds` に統一。作業領域からはみ出す分は `ClampToWorkArea` で押し戻す。極小表示は従来どおり `GetMicroModeCenteredBounds`（作業領域の中央）。極小から戻るときは極小の中心＝画面中央を基準に広がる。
-- **README の図**: `docs/assets/display-modes.svg`（見本データで描画した 3 モードの PNG を data URI で埋め込んだ自己完結 SVG）と、そこから Edge headless（`--force-device-scale-factor=2 --window-size=1200,700 --default-background-color=00000000`）で書き出した `display-modes.png`（2400×1400）。個人のスロット名・パスを載せないよう、描画時はメモリ上だけ見本のタイトル・パスに差し替え、保存は抑止する。
+- **README の図**: `docs/assets/display-modes.svg`（見本データで描画した 3 モードの PNG を data URI で埋め込んだ自己完結 SVG）と、そこから Edge headless（`--force-device-scale-factor=2 --window-size=1200,700 --default-background-color=00000000`）で書き出した `display-modes.png`（2400×1400）。個人のスロット名・パスを載せないよう、描画時はメモリ上だけ見本のタイトル・パスに差し替え、保存は抑止する。**2026-12-05 作り直し**: 標準 616×392・縮小 403×145 は本体の `Content` をオフスクリーン描画し、極小は別ウィンドウの `MicroDialWindow` をリフレクションで作って `RenderStageOffscreenForPreview`（228 DIP 四方の透明ステージ）で普段（透過は既定の 30%。ユーザー設定は使わない）とホバー展開の 2 状態を描く。切り替えはどの表示からもほかの 2 つへ直接できるので、図の下にボタンのアイコン（4 タイル／横長バー／円）と三者をつなぐ矢印を描く。
 
 ## 16. 表示モード切替のアニメーション（2026-11-18 追加、2026-11-19 作り直し）
 - **ファイル**: `MainWindow.ModeTransition.cs`（`SetDisplayMode` / `ApplyModeWhileCloaked` / `ModeMorphGhostWindow`）、`MainWindow.xaml.cs`（本体は `SetDisplayModeCore`）
