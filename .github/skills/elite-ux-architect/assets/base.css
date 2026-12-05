@@ -36,6 +36,7 @@ ul[role="list"], ol[role="list"] { list-style: none; padding: 0; }
 table { border-collapse: collapse; }
 fieldset { min-width: 0; padding: 0; border: 0; } /* 選択肢のまとまりは fieldset + legend（読み上げで問いが伝わる）。既定の枠線は消す */
 legend { padding: 0; }
+[hidden] { display: none !important; } /* .alert { display: grid } などの部品クラスに hidden が負けないように */
 ::selection { background: var(--accent-soft); color: var(--text); }
 
 /* ページ内リンクの着地点がスティッキーヘッダーに隠れない */

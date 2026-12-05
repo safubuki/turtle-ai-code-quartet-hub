@@ -35,6 +35,8 @@ Options:
   --full               Capture the whole page height (capped at ${MAX_FULL_HEIGHT}px)
   --query <string>     Query string appended to file targets, e.g. accent=teal
   --wait <ms>          Extra wait after load (default: 400)
+  --eval <js>          Run JavaScript after load (repeatable; await is allowed), e.g. a click to show a state
+  --from <selector>    Start the shot at this element instead of the top of the page
   --out-dir <dir>      Output directory (default: .ux-shots)
   --browser <path>     Browser executable (or set UX_BROWSER)
   -h, --help           Show this help`);
@@ -43,7 +45,7 @@ Options:
 
 function parseArgs(argv) {
   const opts = { targets: [], viewports: ['desktop', 'mobile'], themes: ['light'], full: false,
-    query: '', wait: 400, outDir: '.ux-shots', browser: process.env.UX_BROWSER || '' };
+    query: '', wait: 400, outDir: '.ux-shots', browser: process.env.UX_BROWSER || '', evals: [], from: '' };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const next = () => {
@@ -60,6 +62,8 @@ function parseArgs(argv) {
     } else if (arg === '--full') opts.full = true;
     else if (arg === '--query') opts.query = next().replace(/^\?/, '');
     else if (arg === '--wait') opts.wait = Number(next());
+    else if (arg === '--eval') opts.evals.push(next());
+    else if (arg === '--from') opts.from = next();
     else if (arg === '--out-dir') opts.outDir = next();
     else if (arg === '--browser') opts.browser = next();
     else if (arg.startsWith('--')) { console.error(`Unknown option: ${arg}`); process.exit(2); }
@@ -178,18 +182,33 @@ async function capture(cdp, url, viewport, theme, opts) {
     expression: `document.fonts.ready.then(() => new Promise((r) => setTimeout(r, ${Math.max(0, opts.wait)})))`,
     awaitPromise: true,
   });
+  // Interaction before the shot (open a dialog, press a button, fill a field ...).
+  for (const code of opts.evals) {
+    const result = await cdp.send('Runtime.evaluate', { expression: `(async () => { ${code} })()`, awaitPromise: true });
+    if (result.exceptionDetails) console.warn(`--eval failed: ${result.exceptionDetails.exception?.description || result.exceptionDetails.text}`);
+    await cdp.send('Runtime.evaluate', { expression: `new Promise((r) => setTimeout(r, ${Math.max(0, opts.wait)}))`, awaitPromise: true });
+  }
+  let top = 0;
+  if (opts.from) {
+    const found = await cdp.send('Runtime.evaluate', {
+      expression: `(() => { const el = document.querySelector(${JSON.stringify(opts.from)}); return el ? Math.max(0, el.getBoundingClientRect().top + window.scrollY - 16) : -1; })()`,
+      returnByValue: true,
+    });
+    top = Number(found.result.value);
+    if (top < 0) { console.warn(`--from: no element matches ${opts.from}`); top = 0; }
+  }
   let height = viewport.height;
   if (opts.full) {
     const result = await cdp.send('Runtime.evaluate', {
       expression: 'Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)',
       returnByValue: true,
     });
-    height = Math.min(Math.max(viewport.height, Number(result.result.value) || viewport.height), MAX_FULL_HEIGHT);
+    height = Math.min(Math.max(viewport.height, (Number(result.result.value) || viewport.height) - top), MAX_FULL_HEIGHT);
   }
   const shot = await cdp.send('Page.captureScreenshot', {
     format: 'png',
-    captureBeyondViewport: opts.full,
-    clip: { x: 0, y: 0, width: viewport.width, height, scale: 1 },
+    captureBeyondViewport: opts.full || top > 0,
+    clip: { x: 0, y: top, width: viewport.width, height, scale: 1 },
   });
   return Buffer.from(shot.data, 'base64');
 }

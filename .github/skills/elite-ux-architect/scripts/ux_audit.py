@@ -267,7 +267,7 @@ SCROLL_SPY_RE = re.compile(
     re.IGNORECASE,
 )
 SKIP_LINK_RE = re.compile(
-    r"skip[-_\s]?(to[-_\s]?)?(main|content|nav)|スキップリンク|本文へ", re.IGNORECASE
+    r"skip[-_\s]?(to[-_\s]?)?(main|content|nav|link)|スキップリンク|本文へ", re.IGNORECASE
 )
 FOCUS_VISIBLE_RE = re.compile(r":focus-visible|focus-visible:|focus-within:", re.IGNORECASE)
 OUTLINE_NONE_RE = re.compile(
