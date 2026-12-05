@@ -4,11 +4,14 @@
 
 ## お手本の選び方
 
+**最初に「売り込むページか、使うページか」を決める。** 製品をまだ使っていない人に選んでもらうページだけが LP（landing.html）。ツールの入口、使い方の説明、社内向けのポータル、ライブラリの一覧ページは「使うページ」なので、LP を写さない（見出しがキャッチコピーになり、操作が下に埋もれる）。使うページは、いちばん多い操作を最初の画面に置き、見出しは中身の名前にする。
+
 | 作るもの | お手本 | 主な構成 |
 |---|---|---|
 | 製品紹介・サービスサイト・LP・ポートフォリオ | [landing.html](../assets/exemplars/landing.html) | ヘッダー → ヒーロー → 実績ロゴ → 機能 → 手順 → 声と数値 → 料金 → FAQ → CTA → フッター |
 | 管理画面・分析・一覧 | [dashboard.html](../assets/exemplars/dashboard.html) | サイドバー + 上部バー → ページ見出し（期間・書き出し）→ KPI → グラフ + 内訳 → 表 + 補助カード |
 | 設定・登録・編集フォーム | [settings-form.html](../assets/exemplars/settings-form.html) | 見出し → 左に項目ナビ → セクションごとに「説明 | 入力カード」→ 危険な操作 → 保存バー |
+| ツールの入口・使い方ページ（社内ツール、ライブラリの一覧、README 的なページ） | 操作部分は [settings-form.html](../assets/exemplars/settings-form.html)、一覧は [dashboard.html](../assets/exemplars/dashboard.html) の表・カード、説明は [article.html](../assets/exemplars/article.html) | ヘッダー（ページ内リンク）→ ページ名と 1〜2 文の説明 → いちばん多い操作 → 一覧 → しくみ → 困ったとき（質問の形の見出し）→ ファイル・コマンドの一覧 |
 | ブログ・ドキュメント・ヘルプ | [article.html](../assets/exemplars/article.html) | パンくず → タイトル・メタ → リード → 本文（40rem）+ 右に追従目次 → 前後の記事 |
 | スマホ中心のアプリ・PWA | [mobile-app.html](../assets/exemplars/mobile-app.html) | 上部バー → 要約カード → 絞り込みチップ → 日付見出し付きリスト → 下部タブバー |
 | AI で作る・直すツール（文章・画像・見積もりの作成） | [ai-assistant.html](../assets/exemplars/ai-assistant.html) | 上部バー → 左に条件（ひな形・事実・書き方・ひと言）＋作成ボタン → 右に最新版（版の切り替え・元に戻す・限界の注記・部分の書き直し） |

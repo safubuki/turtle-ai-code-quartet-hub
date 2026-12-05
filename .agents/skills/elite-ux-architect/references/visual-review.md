@@ -25,6 +25,7 @@ node scripts/capture.mjs assets/exemplars/landing.html --query accent=teal
 - `--full` は縦 8000px までで止める。縦に長いページは、1 画面目と気になる部分を別々に確認する
 - `position: fixed` や下端に `sticky` した要素（保存バー、チャットの入力欄など）は、全体撮影では最初の画面の位置（途中）に写る。実際の画面ではスクロールしても画面下端に表示される。重なり方は `--full` なしの 1 画面目で確かめる
 - ブラウザが見つからない場合は `--browser <パス>` か環境変数 `UX_BROWSER` で指定する
+- 操作したあとの状態（ダイアログを開いた、ボタンを押して結果が出た、など）は `--eval "<JS>"` で操作してから撮る（`await` も使える。複数指定できる）。ページの途中から撮るときは `--from "<セレクタ>"`。例：`--eval "document.querySelector('#save').click()" --from ".result"`
 
 ## 見る順番
 
