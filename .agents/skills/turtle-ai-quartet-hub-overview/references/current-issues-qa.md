@@ -360,3 +360,11 @@
 - 標準表示の GitHub ボタンを左クリックすると従来どおりリポジトリの Code（トップ）が開き、右クリックすると `Code` ＋ `Issues` / `Pull Requests` / `Actions` / `Projects` / `Settings` のメニューが開いて各ページへ直接アクセスできること（GitHub リポジトリ未設定スロットでは無効）。
 - 縮小表示・極小表示（および控え一覧）の右クリックメニュー内「GitHub を開く」にホバーすると子メニューが展開され、`Code` ＋ `Issues` / `Pull Requests` / `Actions` / `Projects` / `Settings` へ直接アクセスでき、ブラウザが 1 面フォーカス窓の裏に隠れないこと。
 - **確認結果**: `dotnet build -c Release` 警告 0・エラー 0、全回帰テスト 29 スイート **454/454 件合格**（`GitHubRepositoryResolverTests` 26/26、`SystemMonitorAndCardTitleTests` 23/23、`MicroDialTests` 34/34 含む）。実インスタンスの `BuildSlotGitHubContextMenu` / `BuildCompactSlotContextMenu` / `BuildMicroDialContextMenu` で 3 モードとも `Code | Issues | Pull Requests | Actions | Projects | Settings` が正しく生成されることを確認済み。
+
+## 控え一覧の 5 列×10 行（50 件）拡張と区切り領域への自動復帰 QA（2026-12-06 追加）
+- 控え一覧が 5 列×10 行（計 50 件・幅 `560 DIP`）で表示され、既存の 1〜40 番のデータ（34 件など）と区切り線設定が欠落なく読み込まれること。設定画面の「控えの区切り線の名前」が `1〜5`〜`46〜50`、縮小・極小の折りたたみボタンが `26〜50` になること。
+- 区切り線で分けた領域から表スロットへ出したプロジェクトを「控え移動」または別領域の控えとの入れ替えで戻したとき、元の番号が空いていれば元の番号へ、埋まっていても同じ行→同じ区切り領域内の空きへ戻ること（別領域と入れ替えた場合、相手の場所ではなく自分の領域へ戻り、相手の元の場所は空きになること）。
+- アプリ再起動後・表スロット同士のドラッグ入替後・区切り線のリネームや別行への移し替え後でも目的の領域へ戻れ、元の領域が満杯のときは安全にフォールバック（単独移動は全体先頭の空き、入れ替えは取り出し元の場所）すること。
+- **確認結果**: `dotnet build .\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csproj` および `.\scripts\Build-Panel.ps1` が警告 0・エラー 0 で成功、全回帰テスト 31 スイート **482/482 件合格**（`PanelOrderTests` 10/10、新規 `StoredSectionReturnTests` 12/12、`MicroDialTests` 34/34、`SystemMonitorAndCardTitleTests` 23/23 を含む）。5 列×10 行の実画面でのサイズ感や見やすさの調整要否は実機利用後に確認する。
+- **ドラッグ枠残留の根本改善の追加確認（同日）**: 控え一覧のドロップ先表示をローカル値直書きから `StoredPanelSlot.IsDropTarget`＋`DataTrigger` の単一状態管理へ刷新し、`IsPointStrictlyInside`・`StoredOverviewRoot_DragOver`（隙間クリア）・`EndCardDragDrop` 一括解除を組み合わせた。ドラッグ中の移動先ハイライトは正常に機能しつつ、2 枚以上同時点灯やドロップ・キャンセル後の残留が起きないこと。`dotnet build` 警告 0・エラー 0、全回帰テスト 31 スイート **484/484 件合格**（`StoredSectionReturnTests` 14/14）。
+- **空き移動時の自動前詰め廃止の追加確認（同日）**: 控え一覧でカードを空き位置へドラッグ移動した際、移動元の行にある他カードが左前に詰まらず元の位置を維持すること（同じ行の空きへ移動した場合も目的の番号へそのまま置かれること）。`dotnet build` 警告 0・エラー 0、全回帰テスト 31 スイート **484/484 件合格**（`PanelOrderTests` 10/10 更新済み）。

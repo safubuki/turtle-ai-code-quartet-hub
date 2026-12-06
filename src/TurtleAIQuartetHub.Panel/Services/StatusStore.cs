@@ -14,9 +14,9 @@ public sealed class StatusStore : INotifyPropertyChanged
     private static readonly TimeSpan WorkspaceRefreshInterval = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan SlowRefreshLogInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan SlowSlotProbeLogInterval = TimeSpan.FromSeconds(5);
-    private const int StoredPanelsPerPage = 4;
-    // 1 段 4 枚（メインの Quartet と同じ数）で 10 段。保存は番号（Index）ごとなので、段を増やしても既存の控えはそのまま読み込める。
-    private const int StoredPanelPageCount = 10;
+    internal const int StoredPanelsPerPage = 5;
+    // 1 段 5 枚で 10 段（計 50 件）。保存は番号（Index）ごとなので、列や段を増やしても既存の控えはそのまま読み込める。
+    internal const int StoredPanelPageCount = 10;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -557,6 +557,7 @@ public sealed class StatusStore : INotifyPropertyChanged
         _workspaceRefreshTimestamps[slot.Name] = DateTimeOffset.UtcNow;
         if (!string.IsNullOrWhiteSpace(workspacePath))
         {
+            ClearStoredReturnTargetIfWorkspaceChanged(slot, workspacePath);
             slot.CurrentWorkspacePath = workspacePath;
             slot.Path = workspacePath;
             slot.SavedWorkspacePath = workspacePath;
@@ -593,30 +594,55 @@ public sealed class StatusStore : INotifyPropertyChanged
 
     public bool TryStoreSlotInBack(WindowSlot slot, out StoredPanelSlot? storedPanel)
     {
-        storedPanel = StoredPanels.FirstOrDefault(item => !item.HasContent);
+        storedPanel = null;
+        var snapshot = CreateSnapshot(slot);
+        if (!snapshot.HasContent)
+        {
+            return false;
+        }
+
+        // 元の場所・元の区切り領域の記憶があれば、まず元の位置→同じ領域の空きへ戻す。
+        // 記憶がない場合や元の領域が満杯の場合は、全体の先頭の空きへフォールバックする。
+        storedPanel = ResolveReturnStoredSlot(
+            slot.ReturnStoredIndex,
+            slot.ReturnSectionHeader,
+            slot.ReturnSectionStartPageIndex)
+            ?? StoredPanels.FirstOrDefault(item => !item.HasContent);
         if (storedPanel is null)
         {
             return false;
         }
 
-        var snapshot = CreateSnapshot(slot);
-        if (!snapshot.HasContent)
+        _suppressPersistence = true;
+        try
         {
-            storedPanel = null;
-            return false;
+            storedPanel.LoadFrom(snapshot.PanelTitle, snapshot.WorkspacePath, snapshot.ApplicationId);
+            ApplyApplicationMetadata(storedPanel);
+            slot.ClearAssignedPanel();
+            slot.ClearWindow();
+        }
+        finally
+        {
+            _suppressPersistence = false;
         }
 
-        storedPanel.LoadFrom(snapshot.PanelTitle, snapshot.WorkspacePath, snapshot.ApplicationId);
-        ApplyApplicationMetadata(storedPanel);
-        slot.ClearAssignedPanel();
-        slot.ClearWindow();
         SavePanelStates();
         return true;
     }
 
     public bool TryShowStoredPanel(StoredPanelSlot storedPanel, WindowSlot targetSlot, out bool swappedVisiblePanel)
     {
+        return TryShowStoredPanel(storedPanel, targetSlot, out swappedVisiblePanel, out _);
+    }
+
+    public bool TryShowStoredPanel(
+        StoredPanelSlot storedPanel,
+        WindowSlot targetSlot,
+        out bool swappedVisiblePanel,
+        out StoredPanelSlot? returnedStoredPanel)
+    {
         swappedVisiblePanel = false;
+        returnedStoredPanel = null;
 
         var storedSnapshot = CreateSnapshot(storedPanel);
         if (!storedSnapshot.HasContent)
@@ -624,35 +650,239 @@ public sealed class StatusStore : INotifyPropertyChanged
             return false;
         }
 
+        var incomingIndex = storedPanel.Index;
+        var incomingSection = GetStoredSectionForSlot(storedPanel);
+
         var visibleSnapshot = CreateSnapshot(targetSlot);
+        var outgoingHasReturn = targetSlot.HasStoredReturnTarget;
+        var outgoingIndex = targetSlot.ReturnStoredIndex;
+        var outgoingHeader = targetSlot.ReturnSectionHeader;
+        var outgoingStartPage = targetSlot.ReturnSectionStartPageIndex;
 
-        if (visibleSnapshot.HasContent)
+        _suppressPersistence = true;
+        try
         {
-            storedPanel.LoadFrom(visibleSnapshot.PanelTitle, visibleSnapshot.WorkspacePath, visibleSnapshot.ApplicationId);
-            ApplyApplicationMetadata(storedPanel);
-            swappedVisiblePanel = true;
-        }
-        else
-        {
+            // 先に取り出し元の控えを空にしてから、押し出される表スロットの戻り先を決める。
+            // こうすると、表スロットの元の場所や領域が今空いた場所と一致する場合も自然に選べる。
             storedPanel.Clear();
+            ApplyApplicationMetadata(storedPanel);
+
+            if (visibleSnapshot.HasContent)
+            {
+                returnedStoredPanel = outgoingHasReturn
+                    ? ResolveReturnStoredSlot(outgoingIndex, outgoingHeader, outgoingStartPage) ?? storedPanel
+                    : storedPanel;
+                returnedStoredPanel.LoadFrom(visibleSnapshot.PanelTitle, visibleSnapshot.WorkspacePath, visibleSnapshot.ApplicationId);
+                ApplyApplicationMetadata(returnedStoredPanel);
+                swappedVisiblePanel = true;
+            }
+
+            targetSlot.ClearWindow();
+            targetSlot.ApplyAssignedPanel(storedSnapshot.PanelTitle, storedSnapshot.WorkspacePath, storedSnapshot.ApplicationId);
+            targetSlot.SetStoredReturnTarget(incomingIndex, incomingSection.Header, incomingSection.StartPageIndex);
+            ApplyApplicationMetadata(targetSlot);
+            if (ShouldAutoAssignWorkspaceTitle(targetSlot))
+            {
+                var preferredTitle = !string.IsNullOrWhiteSpace(storedSnapshot.PanelTitle)
+                    ? storedSnapshot.PanelTitle
+                    : !string.IsNullOrWhiteSpace(storedSnapshot.WorkspacePath)
+                        ? GetBaseTitleFromWorkspacePath(storedSnapshot.WorkspacePath)
+                        : $"スロット{targetSlot.Name}";
+
+                targetSlot.PanelTitle = MakeUniquePanelTitle(preferredTitle, targetSlot);
+            }
         }
-
-        targetSlot.ClearWindow();
-        targetSlot.ApplyAssignedPanel(storedSnapshot.PanelTitle, storedSnapshot.WorkspacePath, storedSnapshot.ApplicationId);
-        ApplyApplicationMetadata(targetSlot);
-        if (ShouldAutoAssignWorkspaceTitle(targetSlot))
+        finally
         {
-            var preferredTitle = !string.IsNullOrWhiteSpace(storedSnapshot.PanelTitle)
-                ? storedSnapshot.PanelTitle
-                : !string.IsNullOrWhiteSpace(storedSnapshot.WorkspacePath)
-                    ? GetBaseTitleFromWorkspacePath(storedSnapshot.WorkspacePath)
-                    : $"スロット{targetSlot.Name}";
-
-            targetSlot.PanelTitle = MakeUniquePanelTitle(preferredTitle, targetSlot);
+            _suppressPersistence = false;
         }
 
         SavePanelStates();
         return true;
+    }
+
+    /// <summary>指定した控えスロットが現在属している区切り領域（セクション）を返す。</summary>
+    public StoredSectionRange GetStoredSectionForSlot(StoredPanelSlot storedPanel)
+    {
+        var pageIndex = ((Math.Clamp(storedPanel.Index, 1, StoredPanels.Count) - 1) / StoredPanelsPerPage) + 1;
+        return GetStoredSectionForPageIndex(pageIndex);
+    }
+
+    /// <summary>指定した行番号（1〜10）が現在属している区切り領域（セクション）を返す。</summary>
+    public StoredSectionRange GetStoredSectionForPageIndex(int pageIndex1Based)
+    {
+        var rowIndex = Math.Clamp(pageIndex1Based - 1, 0, StoredPanelPages.Count - 1);
+        var startRow = rowIndex;
+        while (startRow > 0 && !StoredPanelPages[startRow].HasDivider)
+        {
+            startRow--;
+        }
+
+        var endRow = rowIndex;
+        while (endRow + 1 < StoredPanelPages.Count && !StoredPanelPages[endRow + 1].HasDivider)
+        {
+            endRow++;
+        }
+
+        var header = StoredPanelPages[startRow].HasDivider
+            ? StoredPanelPages[startRow].CustomHeader
+            : string.Empty;
+        return new StoredSectionRange(startRow + 1, endRow + 1, header);
+    }
+
+    /// <summary>現在の区切り線設定にもとづき、全領域（セクション）を上から順に列挙する。</summary>
+    public IReadOnlyList<StoredSectionRange> GetAllStoredSections()
+    {
+        var sections = new List<StoredSectionRange>();
+        var row = 0;
+        while (row < StoredPanelPages.Count)
+        {
+            var section = GetStoredSectionForPageIndex(row + 1);
+            sections.Add(section);
+            row = section.EndPageIndex;
+        }
+
+        return sections;
+    }
+
+    /// <summary>控えスロットの戻り先表示文言（区切り名があれば「仕事」の 6 番、無ければ 6 番）を組み立てる。</summary>
+    public string FormatStoredDestinationLabel(StoredPanelSlot storedPanel)
+    {
+        var section = GetStoredSectionForSlot(storedPanel);
+        return !string.IsNullOrEmpty(section.Header)
+            ? $"「{section.Header}」の {storedPanel.Label} 番"
+            : $"{storedPanel.Label} 番";
+    }
+
+    private StoredPanelSlot? ResolveReturnStoredSlot(
+        int? preferredStoredIndex,
+        string? sectionHeader,
+        int? sectionStartPageIndex)
+    {
+        var targetSection = ResolveTargetSection(preferredStoredIndex, sectionHeader, sectionStartPageIndex);
+        if (targetSection is not { } section)
+        {
+            return null;
+        }
+
+        return FindAvailableSlotInSection(section, preferredStoredIndex);
+    }
+
+    private StoredSectionRange? ResolveTargetSection(
+        int? preferredStoredIndex,
+        string? sectionHeader,
+        int? sectionStartPageIndex)
+    {
+        var normalizedHeader = (sectionHeader ?? string.Empty).Trim();
+        var preferredPage = preferredStoredIndex is >= 1 and <= StoredPanelsPerPage * StoredPanelPageCount
+            ? ((preferredStoredIndex.Value - 1) / StoredPanelsPerPage) + 1
+            : sectionStartPageIndex is >= 1 and <= StoredPanelPageCount
+                ? sectionStartPageIndex.Value
+                : (int?)null;
+
+        // 1. 区切り線に名前が付いていた場合は、同じ名前の領域を最優先で探す（区切り線の行移動にも追従）。
+        if (!string.IsNullOrEmpty(normalizedHeader))
+        {
+            var matchedSections = GetAllStoredSections()
+                .Where(section => string.Equals(section.Header, normalizedHeader, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (matchedSections.Count == 1)
+            {
+                return matchedSections[0];
+            }
+
+            if (matchedSections.Count > 1)
+            {
+                if (preferredPage is { } page)
+                {
+                    var containing = matchedSections.FirstOrDefault(section =>
+                        page >= section.StartPageIndex && page <= section.EndPageIndex);
+                    if (containing.StartPageIndex > 0)
+                    {
+                        return containing;
+                    }
+
+                    return matchedSections
+                        .OrderBy(section => Math.Abs(section.StartPageIndex - page))
+                        .First();
+                }
+
+                return matchedSections[0];
+            }
+        }
+
+        // 2. 名前で見つからない場合（名前なし区切り線・名前変更後・区切り線削除後）は、元の番号や先頭行が属する現在の領域を使う。
+        if (preferredStoredIndex is >= 1 and <= StoredPanelsPerPage * StoredPanelPageCount)
+        {
+            var pageIndex = ((preferredStoredIndex.Value - 1) / StoredPanelsPerPage) + 1;
+            return GetStoredSectionForPageIndex(pageIndex);
+        }
+
+        if (sectionStartPageIndex is >= 1 and <= StoredPanelPageCount)
+        {
+            return GetStoredSectionForPageIndex(sectionStartPageIndex.Value);
+        }
+
+        return null;
+    }
+
+    private StoredPanelSlot? FindAvailableSlotInSection(StoredSectionRange section, int? preferredStoredIndex)
+    {
+        // 優先 1: 元の場所が目標領域内にあり、空いていればそこへそのまま戻す。
+        if (preferredStoredIndex is >= 1 and <= StoredPanelsPerPage * StoredPanelPageCount)
+        {
+            var preferredSlot = StoredPanels[preferredStoredIndex.Value - 1];
+            var preferredPageIndex = ((preferredStoredIndex.Value - 1) / StoredPanelsPerPage) + 1;
+            if (preferredPageIndex >= section.StartPageIndex && preferredPageIndex <= section.EndPageIndex)
+            {
+                if (!preferredSlot.HasContent)
+                {
+                    return preferredSlot;
+                }
+
+                // 優先 2: 元の場所が埋まっていても、同じ行に空きがあればそこを優先する。
+                var sameRowAvailable = StoredPanelPages[preferredPageIndex - 1].Slots
+                    .FirstOrDefault(slot => !slot.HasContent);
+                if (sameRowAvailable is not null)
+                {
+                    return sameRowAvailable;
+                }
+            }
+        }
+
+        // 優先 3: 目標領域内の先頭から空きを探す。
+        for (var pageIndex = section.StartPageIndex; pageIndex <= section.EndPageIndex; pageIndex++)
+        {
+            var available = StoredPanelPages[pageIndex - 1].Slots.FirstOrDefault(slot => !slot.HasContent);
+            if (available is not null)
+            {
+                return available;
+            }
+        }
+
+        return null;
+    }
+
+    private static void ClearStoredReturnTargetIfWorkspaceChanged(WindowSlot slot, string newWorkspacePath)
+    {
+        if (!slot.HasStoredReturnTarget || string.IsNullOrWhiteSpace(newWorkspacePath))
+        {
+            return;
+        }
+
+        var previousPath = GetBestWorkspacePath(slot);
+        if (string.IsNullOrWhiteSpace(previousPath))
+        {
+            return;
+        }
+
+        if (!string.Equals(
+                GetComparableWorkspacePath(previousPath),
+                GetComparableWorkspacePath(newWorkspacePath),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            slot.ClearStoredReturnTarget();
+        }
     }
 
     public bool RegisterStoredPanelWorkspace(StoredPanelSlot storedPanel, string workspacePath)
@@ -978,8 +1208,24 @@ public sealed class StatusStore : INotifyPropertyChanged
             return false;
         }
 
-        targetSlot = targetPage.Slots.FirstOrDefault(slot => !slot.HasContent)
-            ?? targetPage.Slots.FirstOrDefault();
+        // 指定行に空きが無ければ、同じ区切り領域内の後続行の空きも探してから先頭入替にフォールバックする。
+        targetSlot = targetPage.Slots.FirstOrDefault(slot => !slot.HasContent);
+        if (targetSlot is null)
+        {
+            var section = GetStoredSectionForPageIndex(targetPage.Index);
+            for (var pageIndex = targetPage.Index + 1; pageIndex <= section.EndPageIndex; pageIndex++)
+            {
+                var candidate = StoredPanelPages[pageIndex - 1].Slots
+                    .FirstOrDefault(slot => !slot.HasContent && !ReferenceEquals(slot, source));
+                if (candidate is not null)
+                {
+                    targetSlot = candidate;
+                    break;
+                }
+            }
+        }
+
+        targetSlot ??= targetPage.Slots.FirstOrDefault();
         if (targetSlot is null || ReferenceEquals(source, targetSlot))
         {
             return false;
@@ -991,64 +1237,23 @@ public sealed class StatusStore : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 控え一覧でのドラッグ移動。移動先に内容があれば入れ替える。移動先が空きなら内容を移し、
-    /// 空いた移動元のページ（そのページだけ）を前詰めして末尾を空ける。他のページは動かさない。
+    /// 控え一覧でのドラッグ移動。移動先に内容があれば入れ替え、移動先が空きならその位置へ移して
+    /// 移動元を空きのまま残す。他の控えの配置位置は一切動かさない。
     /// </summary>
     public bool TryMoveStoredPanelInOverview(StoredPanelSlot source, StoredPanelSlot target, out bool swapped)
     {
         swapped = false;
-        var sourcePage = StoredPanelPages.FirstOrDefault(page => page.Slots.Contains(source));
         if (ReferenceEquals(source, target)
             || !source.HasContent
-            || sourcePage is null
+            || !StoredPanels.Contains(source)
             || !StoredPanels.Contains(target))
         {
             return false;
         }
 
-        if (target.HasContent)
-        {
-            swapped = true;
-            SwapStoredPanels(source, target);
-            return true;
-        }
-
-        _suppressPersistence = true;
-        try
-        {
-            SwapStoredPanelContentsCore(source, target);
-            CompactStoredPanelSlotsCore(sourcePage.Slots);
-        }
-        finally
-        {
-            _suppressPersistence = false;
-        }
-
-        SavePanelStates();
+        swapped = target.HasContent;
+        SwapStoredPanels(source, target);
         return true;
-    }
-
-    private void CompactStoredPanelSlotsCore(IList<StoredPanelSlot> slots)
-    {
-        var contents = slots
-            .Where(slot => slot.HasContent)
-            .Select(slot => (slot.PanelTitle, slot.WorkspacePath, slot.ApplicationId))
-            .ToList();
-
-        for (var i = 0; i < slots.Count; i++)
-        {
-            if (i < contents.Count)
-            {
-                var (title, path, applicationId) = contents[i];
-                slots[i].LoadFrom(title, path, applicationId);
-            }
-            else
-            {
-                slots[i].Clear();
-            }
-
-            ApplyApplicationMetadata(slots[i]);
-        }
     }
 
     public void SwapSlotContents(WindowSlot source, WindowSlot target)
@@ -1107,6 +1312,9 @@ public sealed class StatusStore : INotifyPropertyChanged
         (source.WindowLayerMode, target.WindowLayerMode) = (target.WindowLayerMode, source.WindowLayerMode);
         (source.IsHidden, target.IsHidden) = (target.IsHidden, source.IsHidden);
         (source.PreferredLayout, target.PreferredLayout) = (target.PreferredLayout, source.PreferredLayout);
+        (source.ReturnStoredIndex, target.ReturnStoredIndex) = (target.ReturnStoredIndex, source.ReturnStoredIndex);
+        (source.ReturnSectionHeader, target.ReturnSectionHeader) = (target.ReturnSectionHeader, source.ReturnSectionHeader);
+        (source.ReturnSectionStartPageIndex, target.ReturnSectionStartPageIndex) = (target.ReturnSectionStartPageIndex, source.ReturnSectionStartPageIndex);
         WindowSlot.SwapAiActivity(source, target);
         ApplyApplicationMetadata(source);
         ApplyApplicationMetadata(target);
@@ -1305,6 +1513,7 @@ public sealed class StatusStore : INotifyPropertyChanged
                         _workspaceRefreshTimestamps[slot.Name] = result.WorkspaceRefreshedAt.Value;
                         if (!string.IsNullOrWhiteSpace(workspacePath))
                         {
+                            ClearStoredReturnTargetIfWorkspaceChanged(slot, workspacePath);
                             slot.Path = workspacePath;
                             slot.SavedWorkspacePath = workspacePath;
                             slot.SavedWorkspaceConfirmed = true;
@@ -1399,6 +1608,9 @@ public sealed class StatusStore : INotifyPropertyChanged
                             SavedWorkspaceConfirmed = slot.SavedWorkspaceConfirmed,
                             WindowHandle = slot.WindowHandle.ToInt64(),
                             PreferredLayout = slot.PreferredLayout.HasAnyValue ? slot.PreferredLayout : null,
+                            ReturnStoredIndex = slot.ReturnStoredIndex,
+                            ReturnSectionHeader = string.IsNullOrEmpty(slot.ReturnSectionHeader) ? null : slot.ReturnSectionHeader,
+                            ReturnSectionStartPageIndex = slot.ReturnSectionStartPageIndex,
                             AiDoneTool = pendingCompletion?.Tool,
                             AiDoneAt = pendingCompletion?.CompletedAt,
                             AiDoneDurationSeconds = pendingCompletion?.Duration?.TotalSeconds,
@@ -1452,6 +1664,7 @@ public sealed class StatusStore : INotifyPropertyChanged
             slot.WindowTitle = string.Empty;
             slot.WindowStatus = SlotWindowStatus.Missing;
             slot.PreferredLayout = VscodeLayoutPreference.Empty;
+            slot.ClearStoredReturnTarget();
             slot.ApplicationId = Config.DefaultWorkspaceApplicationId;
             ApplyApplicationMetadata(slot);
         }
@@ -1482,6 +1695,10 @@ public sealed class StatusStore : INotifyPropertyChanged
 
             slot.SavedWorkspaceConfirmed = state.SavedWorkspaceConfirmed;
             slot.PreferredLayout = state.PreferredLayout ?? VscodeLayoutPreference.Empty;
+            slot.SetStoredReturnTarget(
+                state.ReturnStoredIndex,
+                state.ReturnSectionHeader,
+                state.ReturnSectionStartPageIndex);
 
             var restoredWorkspacePath = !string.IsNullOrWhiteSpace(slot.SavedWorkspacePath)
                 ? slot.SavedWorkspacePath
@@ -1576,11 +1793,29 @@ public sealed class StatusStore : INotifyPropertyChanged
             return;
         }
 
+        var previousHeader = page.CustomHeader;
         page.CustomHeader = header ?? string.Empty;
         // 名前は区切り線に出すので、名前を付けた段には区切り線を引く。
         if (page.HasCustomHeader)
         {
             page.HasDivider = true;
+        }
+
+        // この区切り領域から表に出ているスロットの記憶名も最新の名前に追従させる。
+        foreach (var slot in Slots)
+        {
+            if (!slot.HasStoredReturnTarget)
+            {
+                continue;
+            }
+
+            var matchesStartPage = slot.ReturnSectionStartPageIndex == page.Index;
+            var matchesPreviousName = !string.IsNullOrEmpty(previousHeader)
+                && string.Equals(slot.ReturnSectionHeader, previousHeader, StringComparison.OrdinalIgnoreCase);
+            if (matchesStartPage && (string.IsNullOrEmpty(slot.ReturnSectionHeader) || matchesPreviousName))
+            {
+                slot.ReturnSectionHeader = page.CustomHeader;
+            }
         }
 
         SavePanelStates();
@@ -1853,6 +2088,12 @@ public sealed class StatusStore : INotifyPropertyChanged
         if (hasB) dict[keyA] = valueB!;
     }
 }
+
+// 控え一覧の区切り線で分割された 1 つの領域（セクション）。行番号は 1 始まり。
+public readonly record struct StoredSectionRange(
+    int StartPageIndex,
+    int EndPageIndex,
+    string Header);
 
 // 不整合修復の結果。件数の内訳と「何か直したか」を保持し、結果ダイアログの文面に使う。
 public sealed record PanelStateRepairResult(

@@ -128,6 +128,9 @@ public partial class MainWindow : Window
     // 非表示（一括最小化）に入る直前のフォーカス（ディスプレイごとに 1 つ）を覚え、表示時に復帰する。
     private readonly List<WindowSlot> _hiddenFocusedSlots = [];
     private Point _dragStartPoint;
+    private StoredPanelSlot? _dropTargetOverviewStoredPanel;
+    private FrameworkElement? _highlightedSlotCard;
+    private Control? _highlightedStoredPanelTab;
     private TextBox? _pressedInlineTitle;
     private DispatcherTimer? _inlineTitleClickTimer;
     private bool _slotCardDragStartedOnInteractiveChild;
@@ -1881,6 +1884,7 @@ public partial class MainWindow : Window
     {
         if (!CanDropOnSlotCard(sender, e))
         {
+            ClearAllCardDragDropHighlights();
             e.Effects = DragDropEffects.None;
             e.Handled = true;
             return;
@@ -1904,9 +1908,19 @@ public partial class MainWindow : Window
 
     private void SlotCard_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = CanDropOnSlotCard(sender, e)
+        var canDrop = CanDropOnSlotCard(sender, e);
+        e.Effects = canDrop
             ? DragDropEffects.Move
             : DragDropEffects.None;
+        if (canDrop)
+        {
+            SetSlotCardDropHighlight(sender, true);
+        }
+        else
+        {
+            ClearAllCardDragDropHighlights();
+        }
+
         e.Handled = true;
     }
 
@@ -1929,7 +1943,7 @@ public partial class MainWindow : Window
 
     private async void SlotCard_Drop(object sender, DragEventArgs e)
     {
-        SetSlotCardDropHighlight(sender, false);
+        ClearAllCardDragDropHighlights();
 
         if (!_isBusy
             && e.Data.GetData("StoredPanelSlot") is StoredPanelSlot droppedStoredPanel
@@ -1980,7 +1994,37 @@ public partial class MainWindow : Window
 
     private void SetSlotCardDropHighlight(object sender, bool isHighlighted)
     {
-        if (sender is Border border)
+        if (sender is not FrameworkElement element)
+        {
+            return;
+        }
+
+        if (isHighlighted)
+        {
+            // 同時に 2 枚以上が光らないよう、別の要素に付いているドロップ枠を先にすべて消す。
+            if (!ReferenceEquals(_highlightedSlotCard, element))
+            {
+                ClearAllCardDragDropHighlights();
+            }
+            else
+            {
+                ClearStoredOverviewTileDropHighlight();
+                ClearTrackedStoredPanelTabDropHighlight();
+            }
+
+            _highlightedSlotCard = element;
+        }
+        else if (ReferenceEquals(_highlightedSlotCard, element))
+        {
+            _highlightedSlotCard = null;
+        }
+
+        ApplySlotCardDropHighlightVisual(element, isHighlighted);
+    }
+
+    private void ApplySlotCardDropHighlightVisual(FrameworkElement element, bool isHighlighted)
+    {
+        if (element is Border border)
         {
             // フォーカス枠の Binding を維持したまま、ドラッグ中だけ色を変える。
             var brush = isHighlighted
@@ -1988,7 +2032,7 @@ public partial class MainWindow : Window
                 : (border.Tag as WindowSlot)?.FocusFrameBrush ?? Brushes.Transparent;
             border.SetCurrentValue(Border.BorderBrushProperty, brush);
         }
-        else if (sender is Button button)
+        else if (element is Button button)
         {
             // 縮小・極小カードは Button テンプレート内部に枠があるため、外側に光彩を出す。
             if (isHighlighted)
@@ -2054,6 +2098,7 @@ public partial class MainWindow : Window
     private void BeginCardDragDrop()
     {
         CancelInlineTitleClick();
+        ClearAllCardDragDropHighlights();
         _isCardDragDropInProgress = true;
         _suppressSlotFocusFromDragUntil = DateTimeOffset.UtcNow + DragDropFocusSuppressWindow;
         SuppressFocusedSlotReassertForPanelInput();
@@ -2061,8 +2106,49 @@ public partial class MainWindow : Window
 
     private void EndCardDragDrop()
     {
+        ClearAllCardDragDropHighlights();
         _isCardDragDropInProgress = false;
         _suppressSlotFocusFromDragUntil = DateTimeOffset.UtcNow + DragDropFocusSuppressWindow;
+    }
+
+    private void ClearAllCardDragDropHighlights()
+    {
+        ClearStoredOverviewTileDropHighlight();
+        ClearSlotCardDropHighlight();
+        ClearTrackedStoredPanelTabDropHighlight();
+    }
+
+    private void ClearStoredOverviewTileDropHighlight()
+    {
+        if (_dropTargetOverviewStoredPanel is not { } storedPanel)
+        {
+            return;
+        }
+
+        _dropTargetOverviewStoredPanel = null;
+        storedPanel.IsDropTarget = false;
+    }
+
+    private void ClearSlotCardDropHighlight()
+    {
+        if (_highlightedSlotCard is not { } element)
+        {
+            return;
+        }
+
+        _highlightedSlotCard = null;
+        ApplySlotCardDropHighlightVisual(element, isHighlighted: false);
+    }
+
+    private void ClearTrackedStoredPanelTabDropHighlight()
+    {
+        if (_highlightedStoredPanelTab is not { } control)
+        {
+            return;
+        }
+
+        _highlightedStoredPanelTab = null;
+        ClearStoredPanelTabDragHighlight(control);
     }
 
     private bool IsSlotFocusSuppressedByDrag()
@@ -2090,10 +2176,12 @@ public partial class MainWindow : Window
         }
 
         _statusStore.SelectStoredPanelPage(targetPage);
+        ClearAllCardDragDropHighlights();
         if (sender is Control control)
         {
             control.BorderBrush = (SolidColorBrush)FindResource("AccentBrush");
             control.Background = (SolidColorBrush)FindResource("AccentDarkBrush");
+            _highlightedStoredPanelTab = control;
         }
 
         e.Handled = true;
@@ -2101,6 +2189,11 @@ public partial class MainWindow : Window
 
     private void StoredPanelTab_DragLeave(object sender, DragEventArgs e)
     {
+        if (ReferenceEquals(_highlightedStoredPanelTab, sender))
+        {
+            _highlightedStoredPanelTab = null;
+        }
+
         ClearStoredPanelTabDragHighlight(sender);
     }
 
@@ -2118,6 +2211,7 @@ public partial class MainWindow : Window
 
     private void StoredPanelTab_Drop(object sender, DragEventArgs e)
     {
+        ClearAllCardDragDropHighlights();
         ClearStoredPanelTabDragHighlight(sender);
 
         var sourcePanel = e.Data.GetData("StoredPanelSlot") as StoredPanelSlot;
@@ -2134,9 +2228,10 @@ public partial class MainWindow : Window
         if (_statusStore.TryMoveStoredPanelToPage(sourcePanel, targetPage, out var targetPanel, out var swapped)
             && targetPanel is not null)
         {
+            var destinationLabel = _statusStore.FormatStoredDestinationLabel(targetPanel);
             _statusStore.Message = swapped
-                ? $"{sourceLabel}を{targetPage.RowRangeText}の行へ移動し、{targetPanel.Label}と入れ替えました。"
-                : $"{sourceLabel}を{targetPage.RowRangeText}の行の{targetPanel.Label}へ移動しました。";
+                ? $"{sourceLabel}を{destinationLabel}へ移動し、元の内容と入れ替えました。"
+                : $"{sourceLabel}を{destinationLabel}へ移動しました。";
             RefreshAuxiliaryUi();
         }
 
@@ -3239,7 +3334,7 @@ public partial class MainWindow : Window
                 ArrangeSlotsAfterPanelStateChange();
             }
 
-            _statusStore.Message = $"スロット{slot.Name}を{storedPanel!.Label}へ控え保存しました。";
+            _statusStore.Message = $"スロット{slot.Name}を{_statusStore.FormatStoredDestinationLabel(storedPanel!)}へ控え保存しました。";
             RefreshAuxiliaryUi();
         });
     }
@@ -3271,7 +3366,7 @@ public partial class MainWindow : Window
             }
 
             ClearFocusedSlotForDisplay(GetSlotMonitorIndex(targetSlot));
-            if (!_statusStore.TryShowStoredPanel(storedPanel, targetSlot, out var swappedVisiblePanel))
+            if (!_statusStore.TryShowStoredPanel(storedPanel, targetSlot, out var swappedVisiblePanel, out var returnedStoredPanel))
             {
                 _statusStore.Message = $"{storedPanel.Label} をスロット{targetSlot.Name}へ表示できませんでした。";
                 return;
@@ -3299,8 +3394,8 @@ public partial class MainWindow : Window
             }
 
             _statusStore.Message = assignments.Count > 0
-                ? swappedVisiblePanel
-                    ? $"{storedPanel.Label}をスロット{targetSlot.Name}へ表示し、元の内容は控えに戻しました。"
+                ? swappedVisiblePanel && returnedStoredPanel is not null
+                    ? $"{storedPanel.Label}をスロット{targetSlot.Name}へ表示し、元の内容は{_statusStore.FormatStoredDestinationLabel(returnedStoredPanel)}へ戻しました。"
                     : $"{storedPanel.Label}をスロット{targetSlot.Name}へ表示しました。"
                 : $"{storedPanel.Label}の設定をスロット{targetSlot.Name}へ移しましたが、{application!.DisplayName}ウィンドウの起動は確認できませんでした。";
         });
@@ -3794,6 +3889,7 @@ public partial class MainWindow : Window
     private void CloseStoredOverview(bool animate)
     {
         CancelStoredOverviewAutoOpen();
+        ClearAllCardDragDropHighlights();
         SelectOverviewStoredPanel(null);
 
         if (!StoredOverviewPopup.IsOpen)
@@ -3830,7 +3926,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RepositionStoredOverview);
     }
 
-    // 縮小・極小表示では全 10 行（1〜40）を表示可能なまま維持し、折りたたみ時はスクロール領域の高さだけを
+    // 縮小・極小表示では全 10 行（1〜50）を表示可能なまま維持し、折りたたみ時はスクロール領域の高さだけを
     // 前半 5 行分に抑えることで、領域を拡大せずにマウスホイールだけで上下スクロールできるようにする（スクロールバーは非表示）。
     // 下部のボタンを押したときだけ領域自体を拡大／折りたたみし、標準表示は常に全行を表示する。
     private void UpdateStoredOverviewRows()
@@ -4174,20 +4270,22 @@ public partial class MainWindow : Window
 
     private void StoredOverviewTile_DragEnter(object sender, DragEventArgs e)
     {
-        if (!CanDropOnStoredOverviewTile(sender, e))
+        if (!CanDropOnStoredOverviewTile(sender, e)
+            || (sender as FrameworkElement)?.Tag is not StoredPanelSlot targetPanel)
         {
+            ClearAllCardDragDropHighlights();
             e.Effects = DragDropEffects.None;
             e.Handled = true;
             return;
         }
 
-        SetStoredOverviewTileDropHighlight(sender, true);
+        SetDropTargetOverviewStoredPanel(targetPanel);
         e.Effects = DragDropEffects.Move;
         e.Handled = true;
     }
 
     // ドラッグ系はタイルの Preview（トンネル）イベントで受ける。名前などの子要素の上でも、子より先にタイルが受け付ける。
-    // 子要素の間を移るたびに Leave が来るので、本当にタイルの外へ出たときだけ光を消す。
+    // 子要素の間を移るたびに Leave が来るので、厳密にタイルの内側にあるときだけ無視し、境界上や外へ出たら即座にドロップ先状態を解除する。
     private void StoredOverviewTile_DragLeave(object sender, DragEventArgs e)
     {
         if (IsDragPointInside(sender, e))
@@ -4195,30 +4293,72 @@ public partial class MainWindow : Window
             return;
         }
 
-        SetStoredOverviewTileDropHighlight(sender, false);
+        if ((sender as FrameworkElement)?.Tag is StoredPanelSlot targetPanel
+            && ReferenceEquals(_dropTargetOverviewStoredPanel, targetPanel))
+        {
+            SetDropTargetOverviewStoredPanel(null);
+        }
     }
 
     private void StoredOverviewTile_DragOver(object sender, DragEventArgs e)
     {
-        var canDrop = CanDropOnStoredOverviewTile(sender, e);
-        e.Effects = canDrop ? DragDropEffects.Move : DragDropEffects.None;
-        if (canDrop)
+        if (CanDropOnStoredOverviewTile(sender, e)
+            && (sender as FrameworkElement)?.Tag is StoredPanelSlot targetPanel)
         {
-            SetStoredOverviewTileDropHighlight(sender, true);
+            e.Effects = DragDropEffects.Move;
+            SetDropTargetOverviewStoredPanel(targetPanel);
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+            ClearAllCardDragDropHighlights();
         }
 
         e.Handled = true;
     }
 
+    // タイル上では PreviewDragOver が e.Handled = true にするため、このバブルハンドラには
+    // タイル同士の隙間や余白をドラッグ通過したときだけ届く。隙間へ抜けた瞬間に前のタイルの枠を消す。
+    private void StoredOverviewRoot_DragOver(object sender, DragEventArgs e)
+    {
+        ClearStoredOverviewTileDropHighlight();
+        e.Effects = DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void StoredOverviewRoot_DragLeave(object sender, DragEventArgs e)
+    {
+        if (IsDragPointInside(sender, e))
+        {
+            return;
+        }
+
+        ClearStoredOverviewTileDropHighlight();
+    }
+
     private static bool IsDragPointInside(object sender, DragEventArgs e)
     {
         return sender is FrameworkElement element
-            && new Rect(element.RenderSize).Contains(e.GetPosition(element));
+            && IsPointStrictlyInside(e.GetPosition(element), element.RenderSize);
+    }
+
+    // WPF の DragLeave は要素の縁（0 や Width/Height ちょうど、または DPI 丸め誤差で 1 DIP 未満内側）で
+    // 発火する。Rect.Contains のような閉区間判定では外へ出たのに true になり枠が残留するため、
+    // 四辺から 1 DIP 内側の厳密な内部だけを「子要素間の移動」とみなす。
+    internal static bool IsPointStrictlyInside(Point point, Size renderSize)
+    {
+        const double edgeMargin = 1.0;
+        return renderSize.Width > edgeMargin * 2
+            && renderSize.Height > edgeMargin * 2
+            && point.X > edgeMargin
+            && point.Y > edgeMargin
+            && point.X < renderSize.Width - edgeMargin
+            && point.Y < renderSize.Height - edgeMargin;
     }
 
     private void StoredOverviewTile_Drop(object sender, DragEventArgs e)
     {
-        SetStoredOverviewTileDropHighlight(sender, false);
+        ClearAllCardDragDropHighlights();
         e.Handled = true;
         if (!CanDropOnStoredOverviewTile(sender, e)
             || e.Data.GetData("StoredPanelSlot") is not StoredPanelSlot sourcePanel
@@ -4231,7 +4371,6 @@ public partial class MainWindow : Window
         // 選択は位置（スロット）に付いているので、内容が動く前に解いておく。
         SelectOverviewStoredPanel(null);
         var title = sourcePanel.DisplayTitle;
-        var targetLabel = targetPanel.Label;
         var targetTitle = targetPanel.DisplayTitle;
         if (!_statusStore.TryMoveStoredPanelInOverview(sourcePanel, targetPanel, out var swapped))
         {
@@ -4241,7 +4380,7 @@ public partial class MainWindow : Window
 
         _statusStore.Message = swapped
             ? $"「{title}」と「{targetTitle}」の控えを入れ替えました。"
-            : $"「{title}」を{targetLabel}の位置へ移動し、移動元の控えを前に詰めました。";
+            : $"「{title}」を{_statusStore.FormatStoredDestinationLabel(targetPanel)}へ移動しました。";
         RefreshAuxiliaryUi();
     }
 
@@ -4253,24 +4392,27 @@ public partial class MainWindow : Window
             && !ReferenceEquals(sourcePanel, targetPanel);
     }
 
-    // 空きタイルは半透明なので、ドロップ先として光らせるときは不透明に戻す。
-    private void SetStoredOverviewTileDropHighlight(object sender, bool isHighlighted)
+    // ドロップ先ハイライトを Border のローカル値ではなく StoredPanelSlot.IsDropTarget（DataTrigger）で単一管理する。
+    // これにより、同時に 2 枚以上が光ったり、ローカル値が残って解除不能になったりする不具合を構造上なくす。
+    private void SetDropTargetOverviewStoredPanel(StoredPanelSlot? storedPanel)
     {
-        if (sender is not Border border)
+        if (ReferenceEquals(_dropTargetOverviewStoredPanel, storedPanel))
         {
+            if (storedPanel is not null)
+            {
+                ClearSlotCardDropHighlight();
+                ClearTrackedStoredPanelTabDropHighlight();
+            }
+
             return;
         }
 
-        if (isHighlighted)
+        ClearAllCardDragDropHighlights();
+        _dropTargetOverviewStoredPanel = storedPanel;
+        if (storedPanel is not null)
         {
-            border.BorderBrush = (Brush)FindResource("AccentBrush");
-            border.Opacity = 1;
-            return;
+            storedPanel.IsDropTarget = true;
         }
-
-        // ローカル値を外し、テンプレートのトリガー（選択中・空きなど）の見た目へ戻す。
-        border.ClearValue(Border.BorderBrushProperty);
-        border.ClearValue(OpacityProperty);
     }
 
     private async Task ShowStoredPanelFromOverviewAsync(StoredPanelSlot storedPanel, WindowSlot targetSlot)

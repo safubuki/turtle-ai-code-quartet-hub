@@ -1,4 +1,4 @@
-﻿namespace TurtleAIQuartetHub.Panel.Models;
+namespace TurtleAIQuartetHub.Panel.Models;
 
 public sealed class SavedSlotState
 {
@@ -30,4 +30,12 @@ public sealed class SavedSlotState
     public string? AiDoneWorkspacePath { get; set; }
 
     public VscodeLayoutPreference? PreferredLayout { get; set; }
+
+    // 控えから呼び出したときの元の位置と区切り領域。
+    // 控えへ戻すとき・別の控えと入れ替えるときに、元の場所や目的の領域へ戻すために保存する。
+    public int? ReturnStoredIndex { get; set; }
+
+    public string? ReturnSectionHeader { get; set; }
+
+    public int? ReturnSectionStartPageIndex { get; set; }
 }

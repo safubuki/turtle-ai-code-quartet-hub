@@ -398,7 +398,7 @@ public partial class MainWindow
             CreateStoredMenuGlyphIcon("", StoredMenuIconBrush),
             slot.HasPanelContent,
             () => StoreSlotButton_Click(card, new RoutedEventArgs(MenuItem.ClickEvent, card)));
-        storeItem.ToolTip = "ウィンドウを閉じて、このパネルの内容を控えに移します。";
+        storeItem.ToolTip = slot.StoreSlotToolTip;
         menu.Items.Add(storeItem);
 
         var clearItem = CreateStoredMenuItem(
