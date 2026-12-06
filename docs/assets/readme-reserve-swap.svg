@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 398" role="img" aria-label="控え一覧から本体のスロットへ入れ替える 3 コマ。1：控え一覧で表示したい docs のカードをクリックする。2：本体の 4 つのスロットが「▶ A に表示」などの配置先に変わるので、入れ替えたいスロット B を押す（Esc で取り消し）。3：スロット B に docs が表示され、元の api は控え一覧の docs があった場所へ戻る。控え一覧には最大 40 件を保存できる。" font-family="BIZ UDPGothic, Yu Gothic UI, Meiryo, sans-serif" data-figure-type="sequence" data-audit-profile="ui-mock">
+  <title>控えのカードを選び、入れ替えたいスロットを押すだけ</title>
+  <defs>
+    <marker id="rs-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1 L9,5 L1,9 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="959" height="397" rx="18" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="32" y="38" font-size="19" font-weight="700" fill="#0f172a">控えのカードを選び、入れ替えたいスロットを押すだけ</text>
+  <text x="32" y="66" font-size="13" fill="#475569">控え一覧には最大 40 件。入れ替えたワークスペースは控えへ戻ります</text>
+
+  <!-- コマ 1 -->
+  <g>
+    <rect x="24" y="88" width="284" height="286" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+    <circle cx="52" cy="116" r="12" fill="#16a34a"/>
+    <text x="52" y="120.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+    <text x="72" y="121" font-size="14" font-weight="700" fill="#0f172a">控えのカードを選ぶ</text>
+    <rect x="36" y="136" width="260" height="170" rx="10" fill="#101211" stroke="#2E3832"/>
+    <text x="46" y="155" font-size="10.5" fill="#9AA59E">本体のスロット</text>
+    <text x="212" y="155" font-size="10.5" fill="#9AA59E">控え一覧</text>
+    <line x1="204" y1="146" x2="204" y2="296" stroke="#2E3832"/>
+    <rect x="46" y="164" width="74" height="56" rx="6" fill="#171B19" stroke="#2E3832" stroke-width="1"/>
+    <rect x="52" y="170" width="16" height="16" rx="4" fill="#123222" stroke="#2D6845" stroke-width="0.8"/>
+    <text x="60" y="182" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">A</text>
+    <text x="74" y="182.5" font-size="11" font-weight="700" fill="#EEF4EF">web</text>
+    <rect x="52" y="196" width="30" height="14" rx="3" fill="#102D3F" stroke="#168FD6" stroke-width="0.8"/>
+    <rect x="86" y="196" width="28" height="14" rx="3" fill="#1D2420" stroke="#2E3832" stroke-width="0.8"/>
+    <rect x="126" y="164" width="74" height="56" rx="6" fill="#171B19" stroke="#2E3832" stroke-width="1"/>
+    <rect x="132" y="170" width="16" height="16" rx="4" fill="#123222" stroke="#2D6845" stroke-width="0.8"/>
+    <text x="140" y="182" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">B</text>
+    <text x="154" y="182.5" font-size="11" font-weight="700" fill="#EEF4EF">api</text>
+    <rect x="132" y="196" width="30" height="14" rx="3" fill="#102D3F" stroke="#168FD6" stroke-width="0.8"/>
+    <rect x="166" y="196" width="28" height="14" rx="3" fill="#1D2420" stroke="#2E3832" stroke-width="0.8"/>
+    <rect x="46" y="226" width="74" height="56" rx="6" fill="#171B19" stroke="#2E3832" stroke-width="1"/>
+    <rect x="52" y="232" width="16" height="16" rx="4" fill="#123222" stroke="#2D6845" stroke-width="0.8"/>
+    <text x="60" y="244" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">C</text>
+    <text x="74" y="244.5" font-size="11" font-weight="700" fill="#EEF4EF">mobile</text>
+    <rect x="52" y="258" width="30" height="14" rx="3" fill="#102D3F" stroke="#168FD6" stroke-width="0.8"/>
+    <rect x="86" y="258" width="28" height="14" rx="3" fill="#1D2420" stroke="#2E3832" stroke-width="0.8"/>
+    <rect x="126" y="226" width="74" height="56" rx="6" fill="#171B19" stroke="#2E3832" stroke-width="1"/>
+    <rect x="132" y="232" width="16" height="16" rx="4" fill="#123222" stroke="#2D6845" stroke-width="0.8"/>
+    <text x="140" y="244" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">D</text>
+    <text x="154" y="244.5" font-size="11" font-weight="700" fill="#EEF4EF">admin</text>
+    <rect x="132" y="258" width="30" height="14" rx="3" fill="#102D3F" stroke="#168FD6" stroke-width="0.8"/>
+    <rect x="166" y="258" width="28" height="14" rx="3" fill="#1D2420" stroke="#2E3832" stroke-width="0.8"/>
+    <rect x="212" y="164" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="229" y="180" font-size="10.5" fill="#C9D3CC" text-anchor="middle">lp</text>
+    <rect x="252" y="164" width="34" height="24" rx="4" fill="#123222" stroke="#45D483" stroke-width="1.5"/><text x="269" y="180" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">docs</text>
+    <rect x="212" y="194" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="229" y="210" font-size="10.5" fill="#C9D3CC" text-anchor="middle">bot</text>
+    <rect x="252" y="194" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="269" y="210" font-size="10.5" fill="#C9D3CC" text-anchor="middle">cli</text>
+    <rect x="212" y="224" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="229" y="240" font-size="10.5" fill="#C9D3CC" text-anchor="middle">ops</text>
+    <rect x="252" y="224" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="269" y="240" font-size="10.5" fill="#C9D3CC" text-anchor="middle">tool</text>
+    <rect x="212" y="254" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="229" y="270" font-size="10.5" fill="#C9D3CC" text-anchor="middle">memo</text>
+    <rect x="252" y="254" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="269" y="270" font-size="10.5" fill="#C9D3CC" text-anchor="middle">test</text>
+    <path d="M272,177 l0,15 l3.6,-3.6 l2.6,5.8 l2.6,-1.1 l-2.5,-5.6 l5.2,0 z" fill="#ffffff" stroke="#0f172a" stroke-width="1" stroke-linejoin="round"/>
+    <text x="40" y="332" font-size="12.5" fill="#334155">表示したい控えをクリック</text>
+    <text x="40" y="352" font-size="12.5" fill="#64748b">ドラッグで直接置いてもよい</text>
+  </g>
+  <line x1="313" y1="221" x2="332" y2="221" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#rs-arrow)"/>
+
+  <!-- コマ 2 -->
+  <g>
+    <rect x="338" y="88" width="284" height="286" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+    <circle cx="366" cy="116" r="12" fill="#16a34a"/>
+    <text x="366" y="120.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+    <text x="386" y="121" font-size="14" font-weight="700" fill="#0f172a">スロットを押す</text>
+    <rect x="350" y="136" width="260" height="170" rx="10" fill="#101211" stroke="#2E3832"/>
+    <text x="360" y="155" font-size="10.5" fill="#9AA59E">本体のスロット</text>
+    <text x="526" y="155" font-size="10.5" fill="#9AA59E">控え一覧</text>
+    <line x1="518" y1="146" x2="518" y2="296" stroke="#2E3832"/>
+    <rect x="360" y="164" width="74" height="56" rx="6" fill="#111915" stroke="#45D483" stroke-width="1.2"/>
+    <text x="397" y="196" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">▶ A に表示</text>
+    <rect x="440" y="164" width="74" height="56" rx="6" fill="#1B2D22" stroke="#45D483" stroke-width="2"/>
+    <text x="477" y="196" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">▶ B に表示</text>
+    <rect x="360" y="226" width="74" height="56" rx="6" fill="#111915" stroke="#45D483" stroke-width="1.2"/>
+    <text x="397" y="258" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">▶ C に表示</text>
+    <rect x="440" y="226" width="74" height="56" rx="6" fill="#111915" stroke="#45D483" stroke-width="1.2"/>
+    <text x="477" y="258" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">▶ D に表示</text>
+    <rect x="526" y="164" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="543" y="180" font-size="10.5" fill="#C9D3CC" text-anchor="middle">lp</text>
+    <rect x="566" y="164" width="34" height="24" rx="4" fill="#123222" stroke="#45D483" stroke-width="1.5"/><text x="583" y="180" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">docs</text>
+    <rect x="526" y="194" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="543" y="210" font-size="10.5" fill="#C9D3CC" text-anchor="middle">bot</text>
+    <rect x="566" y="194" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="583" y="210" font-size="10.5" fill="#C9D3CC" text-anchor="middle">cli</text>
+    <rect x="526" y="224" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="543" y="240" font-size="10.5" fill="#C9D3CC" text-anchor="middle">ops</text>
+    <rect x="566" y="224" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="583" y="240" font-size="10.5" fill="#C9D3CC" text-anchor="middle">tool</text>
+    <rect x="526" y="254" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="543" y="270" font-size="10.5" fill="#C9D3CC" text-anchor="middle">memo</text>
+    <rect x="566" y="254" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="583" y="270" font-size="10.5" fill="#C9D3CC" text-anchor="middle">test</text>
+    <path d="M492,202 l0,15 l3.6,-3.6 l2.6,5.8 l2.6,-1.1 l-2.5,-5.6 l5.2,0 z" fill="#ffffff" stroke="#0f172a" stroke-width="1" stroke-linejoin="round"/>
+    <text x="354" y="332" font-size="12.5" fill="#334155">スロットが配置先に変わる</text>
+    <text x="354" y="352" font-size="12.5" fill="#64748b">Esc でいつでも取り消せる</text>
+  </g>
+  <line x1="627" y1="221" x2="646" y2="221" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#rs-arrow)"/>
+
+  <!-- コマ 3 -->
+  <g>
+    <rect x="652" y="88" width="284" height="286" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+    <circle cx="680" cy="116" r="12" fill="#16a34a"/>
+    <text x="680" y="120.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+    <text x="700" y="121" font-size="14" font-weight="700" fill="#0f172a">入れ替わる</text>
+    <rect x="664" y="136" width="260" height="170" rx="10" fill="#101211" stroke="#2E3832"/>
+    <text x="674" y="155" font-size="10.5" fill="#9AA59E">本体のスロット</text>
+    <text x="840" y="155" font-size="10.5" fill="#9AA59E">控え一覧</text>
+    <line x1="832" y1="146" x2="832" y2="296" stroke="#2E3832"/>
+    <rect x="674" y="164" width="74" height="56" rx="6" fill="#171B19" stroke="#2E3832" stroke-width="1"/>
+    <rect x="680" y="170" width="16" height="16" rx="4" fill="#123222" stroke="#2D6845" stroke-width="0.8"/>
+    <text x="688" y="182" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">A</text>
+    <text x="702" y="182.5" font-size="11" font-weight="700" fill="#EEF4EF">web</text>
+    <rect x="680" y="196" width="30" height="14" rx="3" fill="#102D3F" stroke="#168FD6" stroke-width="0.8"/>
+    <rect x="714" y="196" width="28" height="14" rx="3" fill="#1D2420" stroke="#2E3832" stroke-width="0.8"/>
+    <rect x="754" y="164" width="74" height="56" rx="6" fill="#123222" stroke="#45D483" stroke-width="1.5"/>
+    <rect x="760" y="170" width="16" height="16" rx="4" fill="#123222" stroke="#2D6845" stroke-width="0.8"/>
+    <text x="768" y="182" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">B</text>
+    <text x="782" y="182.5" font-size="11" font-weight="700" fill="#45D483">docs</text>
+    <rect x="760" y="196" width="30" height="14" rx="3" fill="#102D3F" stroke="#168FD6" stroke-width="0.8"/>
+    <rect x="794" y="196" width="28" height="14" rx="3" fill="#1D2420" stroke="#2E3832" stroke-width="0.8"/>
+    <rect x="674" y="226" width="74" height="56" rx="6" fill="#171B19" stroke="#2E3832" stroke-width="1"/>
+    <rect x="680" y="232" width="16" height="16" rx="4" fill="#123222" stroke="#2D6845" stroke-width="0.8"/>
+    <text x="688" y="244" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">C</text>
+    <text x="702" y="244.5" font-size="11" font-weight="700" fill="#EEF4EF">mobile</text>
+    <rect x="680" y="258" width="30" height="14" rx="3" fill="#102D3F" stroke="#168FD6" stroke-width="0.8"/>
+    <rect x="714" y="258" width="28" height="14" rx="3" fill="#1D2420" stroke="#2E3832" stroke-width="0.8"/>
+    <rect x="754" y="226" width="74" height="56" rx="6" fill="#171B19" stroke="#2E3832" stroke-width="1"/>
+    <rect x="760" y="232" width="16" height="16" rx="4" fill="#123222" stroke="#2D6845" stroke-width="0.8"/>
+    <text x="768" y="244" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">D</text>
+    <text x="782" y="244.5" font-size="11" font-weight="700" fill="#EEF4EF">admin</text>
+    <rect x="760" y="258" width="30" height="14" rx="3" fill="#102D3F" stroke="#168FD6" stroke-width="0.8"/>
+    <rect x="794" y="258" width="28" height="14" rx="3" fill="#1D2420" stroke="#2E3832" stroke-width="0.8"/>
+    <rect x="840" y="164" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="857" y="180" font-size="10.5" fill="#C9D3CC" text-anchor="middle">lp</text>
+    <rect x="880" y="164" width="34" height="24" rx="4" fill="#171B19" stroke="#45D483" stroke-width="1.2" stroke-dasharray="3 2"/><text x="897" y="180" font-size="10.5" font-weight="700" fill="#45D483" text-anchor="middle">api</text>
+    <rect x="840" y="194" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="857" y="210" font-size="10.5" fill="#C9D3CC" text-anchor="middle">bot</text>
+    <rect x="880" y="194" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="897" y="210" font-size="10.5" fill="#C9D3CC" text-anchor="middle">cli</text>
+    <rect x="840" y="224" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="857" y="240" font-size="10.5" fill="#C9D3CC" text-anchor="middle">ops</text>
+    <rect x="880" y="224" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="897" y="240" font-size="10.5" fill="#C9D3CC" text-anchor="middle">tool</text>
+    <rect x="840" y="254" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="857" y="270" font-size="10.5" fill="#C9D3CC" text-anchor="middle">memo</text>
+    <rect x="880" y="254" width="34" height="24" rx="4" fill="#171B19" stroke="#2E3832"/><text x="897" y="270" font-size="10.5" fill="#C9D3CC" text-anchor="middle">test</text>
+    <text x="668" y="332" font-size="12.5" fill="#334155">選んだ控えがスロットに出る</text>
+    <text x="668" y="352" font-size="12.5" fill="#64748b">元の api は控えへ戻る</text>
+  </g>
+</svg>

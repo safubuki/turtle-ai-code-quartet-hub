@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 504" role="img" aria-label="最初に .NET 10 SDK を winget で入れ、dotnet --list-sdks で確認する。そこから道が 2 つに分かれる。自分で使う・開発するときは .\scripts\Build-Panel.ps1 -Run を実行すると、起動中の exe のロックを避けてビルドし、ハブがすぐ起動する。ほかの PC へ配るときは .\publish.bat を実行すると、起動中の本体を自動で終了してから、dist\turtle-ai-quartet-hub\ に自己完結型の単一 exe（TurtleAIQuartetHub.exe）ができ、.NET が無い PC でも動く。どちらの場合も Windows に起動を止められたら、.\scripts\Test-LaunchBlockers.ps1 が原因と直し方を表示する。主な直し方は、スマート アプリ コントロールをオフにすることと、アプリの入手先を「場所を選ばない」にすること。ビルド時にも自動でチェックされる。" font-family="BIZ UDPGothic, Yu Gothic UI, Meiryo, sans-serif" data-figure-type="branch-flow" data-audit-profile="diagram">
+  <title>開発は Build-Panel、配布は publish.bat</title>
+  <defs>
+    <marker id="sb-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1 L9,5 L1,9 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="sb-arrow-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1 L9,5 L1,9 z" fill="#d97706"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="959" height="503" rx="18" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="32" y="38" font-size="19" font-weight="700" fill="#0f172a">開発は Build-Panel、配布は publish.bat</text>
+  <text x="32" y="66" font-size="13" fill="#475569">止められたときは、診断スクリプトが直し方を示します</text>
+
+  <!-- 起点：準備 -->
+  <rect x="32" y="160" width="196" height="180" rx="14" fill="#f8fafc" stroke="#cbd5e1"/>
+  <path d="M130,182 l16,8 l-16,8 l-16,-8 z" fill="#f1f5f9" stroke="#475569" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M114,190 v18 l16,8 v-18 z" fill="#e2e8f0" stroke="#475569" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M146,190 v18 l-16,8 v-18 z" fill="#cbd5e1" stroke="#475569" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="130" y="248" font-size="14.5" font-weight="700" fill="#0f172a" text-anchor="middle">まず準備</text>
+  <text x="130" y="270" font-size="12.5" fill="#334155" text-anchor="middle">.NET 10 SDK を導入</text>
+  <rect x="46" y="284" width="168" height="30" rx="6" fill="#0f172a"/>
+  <text x="58" y="303.5" font-family="Consolas, Cascadia Mono, monospace" font-size="11" fill="#e2e8f0">winget … DotNet.SDK.10</text>
+
+  <!-- 分かれ道 -->
+  <path d="M228,250 C246,250 238,158 252,158" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#sb-arrow)"/>
+  <path d="M228,250 C246,250 238,298 252,298" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#sb-arrow)"/>
+
+  <!-- 道 1：自分で使う・開発する -->
+  <rect x="256" y="96" width="672" height="124" rx="14" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="276" y="140" font-size="14.5" font-weight="700" fill="#0f766e">自分で使う・開発する</text>
+  <text x="276" y="162" font-size="12.5" fill="#334155">反復確認におすすめ</text>
+  <text x="276" y="182" font-size="12" fill="#64748b">exe のロックを回避</text>
+  <rect x="440" y="118" width="236" height="80" rx="8" fill="#0f172a"/>
+  <circle cx="452" cy="130" r="3" fill="#475569"/>
+  <circle cx="462" cy="130" r="3" fill="#475569"/>
+  <circle cx="472" cy="130" r="3" fill="#475569"/>
+  <text x="452" y="158" font-family="Consolas, Cascadia Mono, monospace" font-size="11.5" fill="#e2e8f0">.\scripts\Build-Panel.ps1 -Run</text>
+  <text x="452" y="180" font-size="11" fill="#94a3b8"># ビルドしてそのまま起動</text>
+  <line x1="684" y1="158" x2="708" y2="158" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#sb-arrow)"/>
+  <rect x="716" y="146" width="28" height="22" rx="3" fill="#ffffff" stroke="#0f766e" stroke-width="1.3"/>
+  <path d="M716,151 h28" stroke="#0f766e" stroke-width="1.1"/>
+  <path d="M727,154 l7,4.5 l-7,4.5 z" fill="#0f766e"/>
+  <text x="754" y="155" font-size="13.5" font-weight="700" fill="#0f172a">ハブがすぐ起動</text>
+  <text x="754" y="175" font-size="12" fill="#475569">コードの変更を確認</text>
+
+  <!-- 道 2：ほかの PC へ配る -->
+  <rect x="256" y="236" width="672" height="124" rx="14" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="276" y="280" font-size="14.5" font-weight="700" fill="#1d4ed8">ほかの PC へ配る</text>
+  <text x="276" y="302" font-size="12.5" fill="#334155">自己完結型の単一 exe</text>
+  <text x="276" y="322" font-size="12" fill="#64748b">.NET が無い PC でも動く</text>
+  <rect x="440" y="258" width="236" height="80" rx="8" fill="#0f172a"/>
+  <circle cx="452" cy="270" r="3" fill="#475569"/>
+  <circle cx="462" cy="270" r="3" fill="#475569"/>
+  <circle cx="472" cy="270" r="3" fill="#475569"/>
+  <text x="452" y="298" font-family="Consolas, Cascadia Mono, monospace" font-size="11.5" fill="#e2e8f0">.\publish.bat</text>
+  <text x="452" y="320" font-size="11" fill="#94a3b8"># 起動中の本体は自動で終了</text>
+  <line x1="684" y1="298" x2="708" y2="298" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#sb-arrow)"/>
+  <path d="M718,284 h16 l8,8 v22 h-24 z" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.3" stroke-linejoin="round"/>
+  <path d="M734,284 v8 h8" fill="none" stroke="#1d4ed8" stroke-width="1.1"/>
+  <path d="M723,299 h14 M723,305 h10" stroke="#93c5fd" stroke-width="1.5" stroke-linecap="round"/>
+  <text x="754" y="294" font-size="12" font-weight="700" fill="#0f172a">TurtleAIQuartetHub.exe</text>
+  <text x="754" y="314" font-family="Consolas, Cascadia Mono, monospace" font-size="10.5" fill="#475569">dist\turtle-ai-quartet-hub\</text>
+
+  <!-- 起動できないとき -->
+  <text x="806" y="382" font-size="11.5" fill="#b45309" text-anchor="end">起動できないとき</text>
+  <line x1="816" y1="362" x2="816" y2="396" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#sb-arrow-warn)"/>
+
+  <rect x="256" y="400" width="672" height="84" rx="14" fill="#fffbeb" stroke="#fde68a"/>
+  <path d="M288,416 l12,21 h-24 z" fill="#fef3c7" stroke="#d97706" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M288,424 v6" stroke="#b45309" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="288" cy="433.5" r="1" fill="#b45309"/>
+  <text x="308" y="433" font-size="14.5" font-weight="700" fill="#b45309">止められたら</text>
+  <text x="276" y="462" font-size="11.5" fill="#78350f">ビルド時にも自動でチェック</text>
+  <rect x="440" y="412" width="236" height="60" rx="8" fill="#0f172a"/>
+  <text x="452" y="436" font-family="Consolas, Cascadia Mono, monospace" font-size="11.5" fill="#e2e8f0">.\scripts\Test-LaunchBlockers.ps1</text>
+  <text x="452" y="458" font-size="11" fill="#94a3b8"># 原因と直し方を表示</text>
+  <line x1="684" y1="442" x2="708" y2="442" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#sb-arrow)"/>
+  <text x="716" y="428" font-size="12.5" font-weight="700" fill="#0f172a">主な直し方</text>
+  <text x="716" y="449" font-size="11.5" fill="#334155">スマート アプリ コントロール → オフ</text>
+  <text x="716" y="469" font-size="11.5" fill="#334155">アプリの入手先 → 場所を選ばない</text>
+</svg>

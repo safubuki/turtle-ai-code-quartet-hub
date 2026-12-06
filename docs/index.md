@@ -66,12 +66,12 @@ docs/
 | ファイル | 使用する資料・内容 |
 |---|---|
 | [display-modes.svg](assets/display-modes.svg) / [display-modes.png](assets/display-modes.png) | 標準・縮小・極小の 3 つの表示モードを並べた図（README で使用）。実際の画面を見本データで描画したものを SVG に埋め込み、PNG は SVG から書き出したもの。極小表示は円形ダイヤルの普段（半透明）とマウスを乗せたときの 2 つの状態を載せている。 |
-| [readme-overview-map.svg](assets/readme-overview-map.svg) | README 用：控え 40 件・3 表示モード・2×2 スロット（A〜D）・IDE / CLI / AI アプリ＆連携の全体構成図。 |
-| [readme-daily-loop.svg](assets/readme-daily-loop.svg) | README 用：控えから配置 → 一括起動・2×2 整列 → 1 面集中⇄4 面 → AI 通知で戻る、日々の 4 ステップ正円サイクル図。 |
-| [readme-ai-notify-states.svg](assets/readme-ai-notify-states.svg) | README 用：AI 作業通知の光のサイン（緑 LED 周回・青ホタル点滅・複数会話・■ 停止ボタン）と経過時間の共通時間軸比較図。 |
-| [readme-ops-toolbox.svg](assets/readme-ops-toolbox.svg) | README 用：GitHub（PR 受信箱・6 ページ直行）・フォルダ起動と、システム監視・容量解析・ディスク整理・VS Code 復旧の 6 ツール一覧図。 |
-| [readme-profile-compare.svg](assets/readme-profile-compare.svg) | README 用：VS Code プロファイル設定の標準共有（既定）とスロット専用を 5 つの共通軸で比較する図。 |
-| [readme-setup-and-launch.svg](assets/readme-setup-and-launch.svg) | README 用：.NET 10 SDK 導入から開発起動・配布ビルド・Windows 起動ブロック診断・対処／署名までの 4 ステップ図。 |
+| [readme-overview-scene.svg](assets/readme-overview-scene.svg) | README 用：スロット A のカードの `CLI ▾` から Claude CLI を選ぶと、モニターの 2×2 のうち左上が同じ位置のまま VS Code からターミナルに差し替わる情景図（中央に極小表示のハブ）。 |
+| [readme-reserve-swap.svg](assets/readme-reserve-swap.svg) | README 用：控えのカードを選ぶ → スロットが「▶ ここに表示」に変わる → 入れ替わり、元のワークスペースが控えへ戻る、の 3 コマ図。 |
+| [readme-ai-notify-card.svg](assets/readme-ai-notify-card.svg) | README 用：作業中（緑の光の筋・経過時間・停止ボタン）と完了（青い枠・止まった時計）のカードを並べ、番号で各部の意味を示す解剖図。 |
+| [readme-monitor-zoom.svg](assets/readme-monitor-zoom.svg) | README 用：タイトルバーの PR 赤丸とシステムモニタの色、GitHub ボタンの右クリックメニュー（6 ページ）、システムモニタ内の容量解析・ディスク整理・VS Code 復旧を示す図。 |
+| [readme-setup-branches.svg](assets/readme-setup-branches.svg) | README 用：.NET 10 SDK の準備から、開発（`Build-Panel.ps1 -Run`）と配布（`publish.bat`）へ分かれ、起動を止められたら `Test-LaunchBlockers.ps1` で直す分かれ道の図。 |
+| [readme-profile-folders.svg](assets/readme-profile-folders.svg) | README 用：`useDedicatedUserDataDirs` の標準（共有）とスロット専用で、窓と VS Code 設定フォルダのつながり方・容量・プロキシの違いを比べる図。 |
 | [ai-notification-who-moves.svg](assets/ai-notification-who-moves.svg) | 色が変わるまでに動く5つ。AIツールの判断、フックのプログラムの起動、カルテットハブへの短い知らせ、スロットの判断、バッジの色。 |
 | [ai-notification-flow.svg](assets/ai-notification-flow.svg) | AI フックの設定ファイルから、通知スクリプト、カルテットハブ、対象スロットへ届く全体の流れ。 |
 | [ai-notification-states.svg](assets/ai-notification-states.svg) | AI の作業中・完了・確認中・中断と、バッジ表示の関係。青は完了だけ。 |
