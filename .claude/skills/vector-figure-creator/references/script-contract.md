@@ -1,90 +1,128 @@
 # スクリプト入出力契約（`scripts/vector_figure_tool.py`）
 
-## 目的
+## 目的と境界
 
-認知科学・情報デザインセオリー（静止画原則・具象ピクトグラム・時間軸比較・共通軸比較・正円サイクル余白・画像埋め込み）を決定論的な計算・生成・監査で支え、親しみやすく分かりやすい SVG ベクター図解を安定生産する。
+このツールは **図を描く道具ではなく、図の品質を守るガードと、必要なときの補助** です。図の型・構図・文字の量は AI が図ごとに決め、SVG を描きます（[../SKILL.md](../SKILL.md)、[figure-patterns.md](figure-patterns.md)）。
 
-## 採用パターンと 3 層境界
+| 層 | 担当 | 内容 |
+|---|---|---|
+| **層 1：ガード（必ず使う）** | `audit`、`plan-docs`、`preview` | 壊れた SVG、文字の重なりやはみ出し、極小文字、太すぎる線、不要なアニメ、画像リンク切れ、図の型の偏り・連続・未記入を機械で見つける。PNG と一覧シートで目視を助ける |
+| **層 1：補助（任意）** | `catalog`、`layout`、`render` | 図の型 ID・ピクトグラム素材・配色の照会、座標計算、同じ形の部品を量産するときの定型生成。図をこれらに合わせて曲げない |
+| **層 2：可変境界** | SVG ルート属性、CLI 引数 | `data-figure-type`、`data-audit-profile`、閾値、プレビューの幅・拡大率 |
+| **層 3：判断（AI）** | 自然言語 | 図の計画表、型と文字のモードの選択、構図・配色・線、SVG の執筆、PNG を見た自己レビュー、本文 |
 
-- **採用パターン**: パターン B（AI 設計 ＋ スクリプト実行型）＋ 決定論的品質監査
-- **層 1（決定論コア・固定）**: `scripts/vector_figure_tool.py` — 55 種具象ピクトグラム＆6 テーマ照会、正円安全バッファ含む幾何座標計算、静止画既定・`timeline_bar`・`compare_rows`・`<image>` 埋め込み・上書き保護付き SVG 生成、XML/ID/文字過多/枠偏重/不要アニメ/**テキスト衝突・近接**/画像リンク切れの機械監査、Markdown 棚卸し
-- **層 2（可変境界）**: CLI 引数（`--theme`, `--motion`, `--image-mode`, `--profile`, `--max-chars`, `--allow-motion`, `--max-animations`, `--target-lines-per-figure` 等）、中間設計 JSON（Figure Spec v2）、構造化監査レポート
-- **層 3（確率論的判断・AI）**: 対象理解、表現型選定、NN/g ラベル隠しテスト・不気味モチーフ回避、画像生成 AI の環境判定とクォータ節約、図と重複しない深掘り本文執筆、既存資料スリム化、監査警告の解釈
-
-## 対象スクリプト
-
-`scripts/vector_figure_tool.py`（Python 3.10+ 標準ライブラリのみ・外部依存ゼロ・Windows / Linux 両対応）
+Python 3.10 以上、標準ライブラリのみ。Windows / Linux / macOS。`preview` だけはローカルの Chrome / Edge / Chromium を使います。
 
 ---
 
-## サブコマンドと CLI 引数
+## SVG ルートに書く属性（AI が描く図の約束）
 
-### 1. `catalog` — デザインシステム照会
-- `--section {all,themes,icons,archetypes}`（既定: `all`）
-- `--format {json,markdown}`（既定: `json`）
-- ※ 単独目玉アイコン `eye` は不気味な印象を与えるため廃止済み（確認・観察には `magnifier` や `clipboard` を使用）
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" role="img"
+     aria-label="図で省いた説明"
+     font-family="BIZ UDPGothic, Yu Gothic UI, Meiryo, sans-serif"
+     data-figure-type="before-after"
+     data-audit-profile="diagram">
+  <title>図のタイトル</title>
+  ...
+</svg>
+```
 
-### 2. `layout` — 幾何座標の決定論的計算
-- `--type {ring,ellipse,columns,grid,steps,lanes,radial,fan}`（必須。サイクル図は正円 `ring` を第一推奨）
-- `--count <INT>`（既定: `4`）、`--width <FLOAT>`（既定: `960`）、`--height <FLOAT>`（既定: `440`、正円サイクルは `480` 推奨）
-- `--margin-x`, `--margin-top`, `--margin-bottom`, `--gap`, `--rx`, `--ry`, `--start-angle`, `--cols`, `--in-count`, `--out-count`
-- `ring` / `ellipse` は中央要素が外周ノードと衝突しない最大半径 **`safe_center_radius`** を併せて返す
-
-### 3. `render` — 中間仕様 JSON（Figure Spec v2）→ SVG 生成
-- `--spec <PATH>` / `--input <PATH>`（必須）
-- `--output <PATH>`（任意、省略時は stdout）
-- `--theme {cyan,lime,fuchsia,blue,amber,teal}`（任意）
-- `--motion {auto,on,off}`（既定: `auto`＝JSON 既定 `false` の静止画原則）
-- `--image-mode {auto,link,embed}`（既定: `auto`。Markdown `![]()` 埋め込み用途は `embed` 推奨）
-- `--profile {icon-rich,diagram,ui-mock}`（既定: `icon-rich`）
-- `--dry-run` / `--force` / `--verbose`
-
-### 4. `audit` — SVG 品質監査
-- `--input <PATH>`（必須：単体 `.svg` またはディレクトリ）
-- `--profile {icon-rich,diagram,ui-mock}`（既定: `icon-rich`、`max_animations=0`）
-- 個別閾値上書き: `--max-chars`, `--max-label-chars`, `--min-visual-ratio`, `--min-visual-shapes`, `--min-font-size`, `--max-animations`, `--allow-motion`
-- `--exclude <CSV>`, `--format {text,json}`, `--strict`
-- **主な検出コード**:
-  - エラー: `xml_parse_error`, `invalid_root`, `missing_viewbox`, `invalid_viewbox`, `duplicate_id`, `broken_ref_id`, `broken_image_ref`, `forbidden_script`, `forbidden_event_handler`
-  - 警告: `text_collision`（テキスト重なり・タイトル直下の詰まり）, `noisy_animation`, `too_many_chars`, `long_label`, `box_heavy`, `large_embedded_image`, `small_font`, `text_overflow`, `unicode_emoji`, `missing_a11y`, `missing_font`
-
-### 5. `plan-docs` — Markdown 図解密度・リンク切れ棚卸し
-- `--input <PATH>`（必須）、`--target-lines-per-figure <INT>`（既定: `60`）、`--exclude <CSV>`、`--format {json,markdown}`
+| 属性 | 必須 | 意味 |
+|---|---|---|
+| `viewBox` | ○ | 幅 960 が基本。高さは中身に合わせる |
+| `role="img"` と `aria-label`（または `<title>`） | ○ | 読み上げ用。図で省いた説明を文章で書く |
+| `font-family` | ○ | UD フォント |
+| `data-figure-type` | ○ | 図の型 ID（`catalog --section archetypes`）。`audit` と `plan-docs` が偏りを数える |
+| `data-audit-profile` | 推奨 | `icon-rich`（絵で見せる）／`diagram`（言葉で組み立てを見せる）／`ui-mock`（画面・スライドのモック）。フォルダ一括の `audit` でもファイルごとに適用される |
 
 ---
 
-## 中間仕様 JSON（Figure Spec v2）対応要素
+## サブコマンド
 
-ルートキー: `id_prefix`, `width`, `height`, `theme`, `title`, `subtitle`, `aria_label`, `motion`（既定 `false`）, `motion_reason`, `palette_overrides`, `defs_svg`, `elements`
+### 1. `audit` — SVG の品質ガード
 
-対応する `elements[].type` 一覧：
+```bash
+python vector_figure_tool.py audit --input <svg-file-or-dir> [--profile icon-rich|diagram|ui-mock] [--format text|json] [--strict]
+```
 
-- `panel`: `x, y, w, h, title?, tone?, highlight?, rx?, fill?, stroke?, opacity?`
-- `ring_track`: `cx, cy, r (または rx, ry), arrows?, start_angle?, motion_dot?(既定 false), dur?`
-- `oval_track`: `x1, x2, y1, y2, bend?, motion_dot?(既定 false), dur?`
-- `timeline_bar`: 共通時間軸上の帯バー比較。`x?, y?, w?, label_col_w?, axis_labels:[start, mid, end], marker_ratio, row_h?, row_gap?, rows:[{title, sub?, examples?, tone?, divider_style?(solid|dashed), marker_badge?, segments:[{from, to, label, tone}]}]`
-- `compare_rows`: 中央に共通カテゴリ軸を揃える左右対比。`x?, y?, w?, row_h?, gap?, axis_w?, left_tone?, right_tone?, rows:[{axis, left, right}]`
-- `node`: `x, y, shape?(circle|rect|diamond), r?(または w, h), icon?, icon_scale?, icon_animate?, label?, label_pos?, sub?, badge?, badge_tone?, tone?, opacity?`
-- `card`: `x, y, w, h, title?, sub?, sub_mono?, icon?, header_bar?, skeleton_lines?, tone?, opacity?`
-- `icon`: `name, x, y, scale?, tone?, animate?, opacity?`
-- `image`: `src, x, y, w, h, embed?(既定 false), clip_rx?, bg?, border?, border_width?, preserve_aspect_ratio?, opacity?`
-- `flow`: `d (または x1, y1, x2, y2), tone?, stroke_width?, dashed?, dash_flow?(既定 false), arrow?, motion_dot?(既定 false)`
-- `pill`, `steps`, `bars`, `skeleton`, `axis`, `legend`, `label`, `raw_svg`
+- ファイルの `data-audit-profile` があればそれを使う（`--force-profile` で `--profile` に統一）。
+- 個別閾値：`--max-chars`、`--max-label-chars`、`--min-visual-ratio`、`--min-visual-shapes`、`--min-font-size`、`--max-animations`、`--allow-motion`、`--exclude`。
+
+| プロファイル | 総文字数の目安上限 | 1 ラベルの上限 | 最小文字 | 向いている図 |
+|---|---:|---:|---:|---|
+| `icon-rich` | 200 | 18 | 11 | 絵で見せる図 |
+| `diagram` | 420 | 30 | 10.5 | 言葉で組み立てを見せる図 |
+| `ui-mock` | 550 | 36 | 9.5 | 画面・スライドのモック、一覧 |
+
+**エラー（必ず直す）**：`xml_parse_error`、`invalid_root`、`missing_viewbox`、`invalid_viewbox`、`duplicate_id`、`broken_ref_id`、`broken_image_ref`、`forbidden_script`、`forbidden_event_handler`、`empty_file`
+
+**警告（原則ゼロにする）**：`text_collision`（文字の重なり・詰まり）、`text_overflow`（はみ出し）、`small_font`、`heavy_stroke`（stroke-width 3 以上の線が多い）、`noisy_animation`、`missing_a11y`、`missing_font`、`unicode_emoji`
+
+**警告（目安。意図があればプロファイルで吸収）**：`too_many_chars`、`long_label`、`box_heavy`、`large_embedded_image`
+
+**フォルダ全体の警告**：`low_variety`（同じ型が全体の 1/3 または 2 枚を超える）、`missing_figure_type`、`unknown_figure_type`
+
+### 2. `plan-docs` — 文書の棚卸し
+
+```bash
+python vector_figure_tool.py plan-docs --input <docs-dir> [--target-lines-per-figure 60] [--format markdown|json]
+```
+
+- 文書ごとに：行数、見出し数、参照 SVG 数、リンク切れ、追加推奨枚数、**図の型の並び（登場順）**。
+- 文書ごとの警告：同じ型が 3 枚以上（`low_variety`）、同じ型の連続（`same_type_in_a_row`）、型の未記入。
+
+### 3. `preview` — PNG で目視確認
+
+```bash
+python vector_figure_tool.py preview --input <svg-file-or-dir> --out-dir <work-dir> [--sheet] [--width 960] [--scale 1] [--browser <path>]
+```
+
+- 各 SVG を PNG に（高さは viewBox の比率）。`--sheet` で全図を 2 列に並べた `_sheet.png`（型 ID つき）も作る。
+- ブラウザは `--browser`、環境変数 `VFC_BROWSER`、OS ごとの既定の場所の順に探す。出力先の同名 PNG は作り直す（作業用フォルダを指定する）。
+- 出力は JSON（`pngs`、`failed`、`sheet`）。失敗があれば終了コード 1。
+
+### 4. `catalog` — 素材と ID の照会（任意）
+
+```bash
+python vector_figure_tool.py catalog --section archetypes|icons|themes|all --format markdown|json
+```
+
+図の型 ID（21 種）、純粋 SVG ピクトグラム（55 種、`eye` は廃止）、配色テーマ。
+
+### 5. `layout` — 座標計算（任意）
+
+```bash
+python vector_figure_tool.py layout --type ring|ellipse|columns|grid|steps|lanes|radial|fan --count N --width 960 --height 440
+```
+
+円環の `safe_center_radius` なども返す。
+
+### 6. `render` — 定型 SVG の生成（任意・量産用）
+
+```bash
+python vector_figure_tool.py render --spec <spec.json> --output <figure.svg> [--dry-run] [--force]
+```
+
+- 同じ形の部品（アイコン付きノード、凡例、ピルなど）をたくさん並べるときの補助。型や構図をこの部品に合わせる必要はない。
+- spec のルートキー：`width`、`height`、`theme`、`title`、`subtitle`、`aria_label`、`figure_type`（→ `data-figure-type`）、`audit_profile`（→ `data-audit-profile`）、`motion`、`motion_reason`、`palette_overrides`、`defs_svg`、`elements`。
+- `elements[].type`：`panel`、`ring_track`、`oval_track`、`timeline_bar`、`compare_rows`、`node`、`card`、`icon`、`image`、`flow`、`pill`、`steps`、`bars`、`skeleton`、`axis`、`legend`、`label`、`raw_svg`。
+- 生成後に自動で `audit` を実行し、`--dry-run` で書き込まずに結果を見られる。既存ファイルは `--force` なしでは上書きしない。
 
 ---
 
-## 出力・終了コード・安全性ポリシー
+## 出力・終了コード・安全性
 
-- データ本体は stdout、エラー・進捗は stderr。UTF-8（出力 LF）。終了コード `0`＝正常、`1`＝エラーまたは `--strict` 警告検出
-- `--dry-run` は書き込みなし、`--force` なし既存ファイル保護、`<script>` / `on*` 拒否、ネットワーク・シークレットアクセスなし
+- データは標準出力、エラーと進捗は標準エラー出力。UTF-8。
+- 終了コード：`0` 正常、`1` エラー（`--strict` のときは警告でも 1）。
+- `<script>` と `on*` 属性は拒否・検出する。ネットワークやシークレットにはアクセスしない（`preview` はローカルのブラウザでローカルファイルを開くだけ）。
 
 ## 検証コマンド
 
-`<SKILL_DIR>` はこのスキルを配置したディレクトリ（`.agents/skills/vector-figure-creator`、`.claude/skills/vector-figure-creator` 等）に読み替えます：
-
 ```bash
 python <SKILL_DIR>/scripts/vector_figure_tool.py --help
-python <SKILL_DIR>/scripts/vector_figure_tool.py layout --type ring --count 4 --width 960 --height 480
-python <SKILL_DIR>/scripts/vector_figure_tool.py render --spec <SKILL_DIR>/assets/example-spec.json --dry-run
-python <SKILL_DIR>/scripts/vector_figure_tool.py audit --input <assets-dir> --profile icon-rich --strict
+python <SKILL_DIR>/scripts/vector_figure_tool.py catalog --section archetypes --format markdown
+python <SKILL_DIR>/scripts/vector_figure_tool.py audit --input <assets-dir> --format text
+python <SKILL_DIR>/scripts/vector_figure_tool.py plan-docs --input <docs-dir> --format markdown
+python <SKILL_DIR>/scripts/vector_figure_tool.py preview --input <assets-dir> --out-dir <work-dir> --sheet
 ```

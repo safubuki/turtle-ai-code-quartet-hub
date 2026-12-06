@@ -1,6 +1,6 @@
 ---
 name: vector-figure-creator
-description: 文字だらけの枠囲い図や視覚ノイズを避け、認知科学・情報デザインセオリー（ゲシュタルト・Mayer 4原則・NN/gアイコン認知・共通軸比較・正円サイクル）に基づき親しみやすく一瞬で伝わる静止画原則のベクター図解（SVG）を設計・生成・品質監査するスキル。情景に合う純粋SVGピクトグラムとキャラ向け画像生成AI埋め込みを環境とレートリミットに応じて使い分け、座標計算・標準SVG生成・衝突や不要アニメ監査・Markdown棚卸しを scripts/vector_figure_tool.py に委譲する。「ベクターゴー」「ベクターコ゚ー」「ベクター図を作成」「SVG図解を作成」「図解を作って」「イラスト図を作成」「分かりやすい図にして」「ドキュメントを図解化」「vector-figure-creator」「図を多めに説明」などで発火。
+description: 伝えたいことに合わせて図の型（情景・実物モック・悪い例と良い例・解剖図・分かれ道・絵コンテ・メーター・チェックシートなど 21 種）を自由に選び、図ごとに「絵で見せる（アイコンと分かりやすい絵）」か「言葉で組み立てを見せる（構造・流れに短い説明文）」かを決めて SVG を描き、親しみやすく一瞬で伝わる静止画のベクター図解を作るスキル。図の多様性・本物らしさ・細い線と落ち着いた配色を自然言語のルールで守り、壊れた SVG・文字の重なりやはみ出し・極小文字・太すぎる線・不要なアニメ・図の型の偏りの検出と PNG プレビューだけを scripts/vector_figure_tool.py に任せる。「ベクターゴー」「ベクターコ゚ー」「ベクター図を作成」「SVG図解を作成」「図解を作って」「イラスト図を作成」「分かりやすい図にして」「ドキュメントを図解化」「vector-figure-creator」「図を多めに説明」などで発火。
 ---
 
 # Vector Figure Creator
@@ -10,143 +10,136 @@ description: 文字だらけの枠囲い図や視覚ノイズを避け、認知�
 このスキルが読み込まれたら、必ず以下の通知をユーザーに表示してください：
 
 > **Vector Figure Creator スキルを読み込みました**  
-> 認知デザインのセオリー（静止画原則・具象ピクトグラム・共通軸比較・正円サイクル・十分な余白）に基づき、親しみやすく誰にでも一瞬で伝わるベクター図解を設計・生成・品質監査します（定型計算・生成・監査は `scripts/vector_figure_tool.py` で実行します）。
+> 伝えたいことに合わせて図の型と文字の量（絵で見せる／言葉で組み立てを見せる）を図ごとに選び、SVG で図解を作ります。図の多様性・本物らしさ・細い線と落ち着いた配色を守り、仕上げに機械の監査（重なり・はみ出し・太い線・型の偏り）と PNG での目視確認をします（`scripts/vector_figure_tool.py`）。
 
 ## 概要
 
-このスキルは、単体の図解作成・新規ドキュメントの図多め解説・既存資料の図解リファクタリングにおいて、**「文字だらけ枠囲い」「無意味な動き」「意味不明・不気味なアイコン」「比較軸の欠落や文字の詰まり」「図と本文の重複」** を防ぎ、人間が直感的に認知しやすい SVG ベクター図解と相補的な解説を作るためのスキルです。
+単体の図、図を多く使う新しい文書、既存文書の図解化で、**一目で伝わり、見ていて気持ちのよい SVG 図** を作るスキルです。
 
-- **採用パターン**: **パターン B（AI 設計 ＋ スクリプト実行型）＋ 決定論的品質監査**
-- **クロスプラットフォーム**: Python 標準ライブラリのみで動作し、外部パッケージや環境固有パスに依存しません。
+- **構図は図ごとに AI が考えて、SVG を描く。** 決まった部品に当てはめず、伝えたいことに合う型と構図を毎回選ぶ。アイコン素材（`catalog`）や定型部品（`render`）は、合う場面では使ってよい。ただし、図をそれらに合わせて曲げない。
+- **図の中の文字の量はケースバイケース。** 場面や物は「絵で見せる図」（アイコンと分かりやすい絵が主役で、言葉は短いラベル）にする。構造・流れ・フローは「言葉で組み立てを見せる図」（箱や矢印に短い文で丁寧な説明を添える）にする。図ごとにどちらかを選ぶ。
+- **スクリプトはガードと補助。** 壊れ・重なり・はみ出し・太い線・型の偏りを機械で見つけ、PNG にして目で確かめるために使う。
+- **採用パターン**：AI の自由な設計・描画 ＋ 決定論的な品質ガード。Python 標準ライブラリのみ（Windows / Linux / macOS）。
 
 ## 役割分担（3 層分離）
 
 | 層 | 担当 | 担う処理 |
 |---|---|---|
-| **層 3: 判断・設計・執筆（確率論）** | AI（自然言語） | 対象・ワークスペースの理解、最適な表現型（時間軸バー／共通軸比較／正円サイクル／配線フロー等）の選定、NN/g 具象メタファー判定（違和感・不気味アイコン排除）、画像生成 AI の環境判定とクォータ節約、図と重複しない深掘り本文の執筆、既存資料の不要説明整理、監査警告の解釈 |
-| **層 2: 可変境界（引数・中間データ）** | CLI 引数 / 中間仕様 JSON（Figure Spec） | テーマ配色（`--theme`）、動きの例外許可（`--motion`, `motion_reason`, `--allow-motion`）、画像参照方式（`--image-mode`）、監査閾値（`--profile`, `--max-chars` 等）、中間設計 JSON、構造化監査レポート |
-| **層 1: 決定論コア（固定）** | `scripts/vector_figure_tool.py` | 55 種ピクトグラム＆6 テーマ照会（`catalog`）、正円サイクル安全バッファ含む幾何座標計算（`layout`）、静止画既定・時間軸バー（`timeline_bar`）・共通軸比較（`compare_rows`）・`<image>` 埋め込み・上書き保護付き SVG 生成（`render`）、文字過多・枠偏重・不要アニメ・**テキスト衝突/近接**・画像リンク切れの機械監査（`audit`）、Markdown 図解棚卸し（`plan-docs`） |
+| **層 3：判断・設計・描画（自然言語）** | AI | 文書全体の図の計画（伝えたいこと → 型）、構図・配色・線・余白の設計、SVG の直接執筆、本物らしい画面やスライドのモック、図と重複しない本文、PNG を見た自己レビュー |
+| **層 2：可変境界** | SVG ルート属性・CLI 引数 | `data-figure-type`（図の型 ID）、`data-audit-profile`（監査の厳しさ）、`--profile`・`--max-chars` などの閾値、プレビューの幅・拡大率 |
+| **層 1：ガードと補助（決定論）** | `scripts/vector_figure_tool.py` | `audit`（XML・ID・viewBox・文字の重なり/はみ出し・極小文字・太い線・不要アニメ・画像リンク・型の偏り）、`plan-docs`（図の密度・リンク切れ・文書ごとの型の並び）、`preview`（PNG と一覧シート）、`catalog`（型 ID・アイコン素材・配色）、任意の `layout` / `render` |
 
-## 認知科学に基づく 8 つの設計鉄則
+## 図づくりの 8 つの原則
 
-理論的背景と具体チェックリストは [references/visual-design-guide.md](references/visual-design-guide.md) を参照してください。
+詳しい理由とチェックリストは [references/visual-design-guide.md](references/visual-design-guide.md)、型ごとの描き方は [references/figure-patterns.md](references/figure-patterns.md) にあります。
 
-1. **静止画を原則とし、無意味な動きは付けない（Mayer 一貫性原則）**:  
-   静止画で伝わるなら動かさない（既定 `motion: false`）。矢印が流れる・時計や歯車が回るだけの装飾アニメは視覚ノイズになるため禁止。状態変化・段階展開・連動切替など「動き自体に必須の説明価値がある時」だけ `motion: true`＋`motion_reason` で使う。
-2. **「具象メタファー」優先＆不気味なアイコン禁止（NN/g アイコン認知セオリー）**:  
-   - **ラベル隠しテスト（Out-of-Context Test）**: ラベルを隠してアイコン単体を見たとき、対象（工場・お店・冷蔵庫・お皿等）が連想できない抽象流用（例：傷みやすい→盾、長持ち→星、工場→歯車）は禁止。
-   - **親しみやすさの死守**: 単独の目玉（`eye` は廃止済み）など身体器官のクローズアップで不気味な印象を与えるモチーフは使わない（確認・見極めは虫めがね `magnifier` 等を使う）。
-3. **無理に矢印フローへ当てはめず、目的に合う表現型を選ぶ（Tufte & 構造適合）**:  
-   - 期間・期限・しきい値の差 → 矢印フローではなく **共通時間軸バー比較（`timeline_bar`）**
-   - A vs B の特徴対比 → 無題タイルではなく **共通カテゴリ軸比較（`compare_rows`）**
-   - 均等な 3〜6 ステップの循環 → 潰れた楕円ではなく **正円サイクル（`ring` / `rx == ry`）**
-4. **「削りすぎ」を防ぎ、比較の軸（何の話か）は必ず示す（空間近接原則）**:  
-   図の文字は 1 枚 **20〜180 文字**・各ラベル **2〜8 文字** に絞るが、**「甲羅の形」「足の形」「食べ物」といった比較の軸（カテゴリ名）まで削らない**。一目で何か分からない謎の手描き記号も描かない。
-5. **余白（ホワイトスペース）とシリーズ統一感を守る（ゲシュタルト原則）**:  
-   タイトル直下やサイクル中央と外周ノードの間には十分な安全余白を取り、`audit` の `text_collision`（重なり・過密近接検出）を必ず 0 件にする。同一ドキュメント内では色・外枠・線幅のテイストを統一する。
-6. **純粋 SVG ピクトグラムと画像生成 AI を環境・クォータに応じて使い分ける**:  
-   - 構造・流れ・グラフ・単純記号 → **純粋 SVG**（クォータ消費ゼロ）。
-   - キャラクター・生き物・料理など複雑な曲線が要る主役 → 画像生成が使える環境（Antigravity 等）なら **代表カットを 1〜2 枚だけ生成して `<image>`（Markdown 埋め込み前提なら Base64 `embed: true`）で複数図に使い回す**（レートリミット注意・3 枚以上は事前確認）。Claude Code 等の非対応環境ではミニマル記号で表現するかユーザー提供画像を案内する。
-7. **図と本文で同じことを繰り返さない（Mayer 冗長性原則）**:  
-   図で既に示した内容を直下の表や箇条書きで書き写さない。本文では「なぜそう起きるか（背景・構造要因）」「放置するとどうなるか（影響）」「落とし穴・例外・具体的なコツ」を深掘りする。
-8. **既存ドキュメントへの図追加時は不要・重複部分を整理する**:  
-   新しい図で一目瞭然になった重複文章・同じ内容のまとめ表・分かりにくい旧図はスリム化する（大幅削除時は事前確認）。
+1. **型は「伝えたいこと」から選び、文書の中で偏らせない。** 同じ型は 1 つの文書で 2 枚まで、続けて使わない。時間軸のバーは「時間そのもの」が論点のときだけ、輪（循環）は本当に回り続ける内容のときだけ使う。
+2. **実物は実物らしく描く。** 画面・スライド・帳票・カードの話は、四角と文字ではなく、本物に似たモック（見出し・写真の場所・ボタン・ページ番号）で見せる。悪い例と良い例を同じ題材で並べると、直し方が一目で伝わる。
+3. **線は細く、色は意味で使う。** 枠や区切りは 1〜1.5、強調でも 2〜2.5。土台は白と淡いグレー、主役の色は 1 つ、良い＝緑・悪い＝赤・注意＝黄のように意味のある色だけ足す。濃い茶色や黒ベタで重くしない。
+4. **目安や基準は、全体に 1 本だけ薄く引く。** 「5 分」「20 秒」などの基準線は、行ごとに色を変えて何本も引かず、全体にかかる薄い帯か点線 1 本にする。良い／悪いの範囲は色帯とラベル（短すぎ・ちょうど・長すぎ）で示す。
+5. **静止画を原則にする（Mayer の一貫性原則）。** 流れる矢印や回る歯車など、意味のない動きは付けない。動きが説明の本体のとき（状態の変化、段階の展開）だけ、理由を書いて使う。
+6. **アイコンは具体物で、ラベルを添える（NN/g）。** ラベルを隠しても何か分かる絵を選ぶ（工場・家・虫めがね・ストップウォッチ）。単独の目玉など不気味なモチーフは使わない。絵文字は OS で崩れるので図には入れない。
+7. **文字の量は、図の役目で決める。**
+   - **絵で見せる図**（場面・物・比較・量）：アイコンと絵が主役。ラベルは 2〜8 字。1 枚の文字は 20〜180 字ほど。
+   - **言葉で組み立てを見せる図**（構造・流れ・フロー・判断の道筋）：箱や矢印の中に、短い文（1 行 25 字まで、2 行まで）で丁寧に説明する。1 枚 150〜400 字ほど。
+   - **実物モック**（画面・スライド）：本物にある見出しや文言を入れる。
+   - どのモードでも、「何と何を比べているか」の軸名は削らない。図に入りきらない長い説明は本文と `aria-label` へ。
+8. **図と本文で同じことを繰り返さない。** 図で見せたことを表で書き写さず、本文は「なぜ」「放っておくと」「コツと例外」を書く。動的ガイド（HTML）の良い可視化があれば、その静止画版を Markdown にも 1〜2 枚入れる。
 
 ## 実行環境
 
-実行前に Python ランタイムを確認します（Windows では `python3` がストアエイリアスになることがあるため `python` / `py -3` の順で確認します）：
+Python 3.10 以上（`python` → `py -3` → `python3` の順で確認）。見つからない場合は勝手にインストールせず、ユーザーに選んでもらいます。
 
-```bash
-# Windows
-python --version
-py -3 --version
+1. Python を入れてからスクリプトを実行する（Windows：`winget install Python.Python.3` ／ Ubuntu：`sudo apt install python3`）
+2. 今回はスクリプトを見送り、環境を整えてから監査する
+3. 図は AI が描き、監査は [references/visual-design-guide.md](references/visual-design-guide.md) のチェックリストで手作業で行う（重なり・はみ出しの見落としに注意）
 
-# Linux (Ubuntu) / macOS
-python3 --version
-python --version
-```
-
-Python が見つからない場合は勝手にインストールせず、ユーザーへ選択式で確認します：
-
-1. Python をインストールしてからスクリプトを実行する（Windows: `winget install Python.Python.3` / Ubuntu: `sudo apt update && sudo apt install python3`）
-2. 今回は実行を見送り、環境準備後に再実行する
-3. 小規模な 1 枚の図のみ、[references/visual-design-guide.md](references/visual-design-guide.md) のルールに従って AI が直接 SVG を執筆する（座標・XML・衝突チェックは手動確認の注意付き）
+`preview` はローカルの Chrome / Edge / Chromium を使います（`--browser` か環境変数 `VFC_BROWSER` で指定もできます）。
 
 ## 手順
 
-> **ポータブルなパス解決**: 以下の `<SKILL_DIR>` は、この `SKILL.md` が置かれているディレクトリ（例: `.agents/skills/vector-figure-creator`、`.claude/skills/vector-figure-creator`、`.github/skills/vector-figure-creator`、グローバル配置の `~/.claude/skills/vector-figure-creator` 等）に読み替えて実行してください。
+> `<SKILL_DIR>` は、この `SKILL.md` があるフォルダ（例：`.claude/skills/vector-figure-creator`）に読み替えます。
 
-### Step 1: 対象把握・表現型選定・画像生成の要否判定
+### Step 1：図の計画表を作る（描く前に、文書全体で）
 
-1. 対象ワークスペースや既存資料を読み取り、各見出しに対して **最適な表現型（`timeline_bar` / `compare_rows` / 正円 `ring` / 配線 `lanes` 等）** を決めます。既存資料がある場合は `plan-docs` で棚卸しします。
+1. 対象の文書・題材・参考資料（手元のリポジトリ、実際の画面、過去の資料、ある場合は動的ガイド）を読み、**各節で読み手に一目で分かってほしいこと** を 1 行で書く。既存の文書なら `plan-docs` で棚卸しする。
+2. その 1 行ごとに、[references/figure-patterns.md](references/figure-patterns.md) から型を選び、次のような計画表を作ってからユーザーに見せる（大きな作業のときは、ここで方向を確認する）。
 
-   ```bash
-   python <SKILL_DIR>/scripts/vector_figure_tool.py plan-docs --input <docs-dir> --target-lines-per-figure 50 --format markdown
-   ```
+   | 節 | 一目で分かってほしいこと | 型（ID） | 文字のモード | 主役になる絵 |
+   |---|---|---|---|---|
+   | 1 章 2 節 | スライドは読ませるより見せる | `before-after` | 実物モック | 悪いスライドと良いスライドのモック |
+   | 2 章 1 節 | 台本 85 字は 20 秒にちょうどよい | `meter-scale` | 絵で見せる | 文字数のものさしと目安の色帯 |
+   | 3 章 2 節 | 遅れたら次の頭から話す理由 | `swimlane-timeline` | 言葉で組み立て | 2 人の話のずれと、その説明文 |
 
-2. 生き物やキャラクター等が必要な場合のみ、環境で画像生成が使えるかを確認し、最小限（1〜2 枚）の代表カット生成を計画します。新規まとめは専用フォルダ（`<topic>/README.md` と `<topic>/assets/*.svg`）に整理します。
-
-### Step 2: ピクトグラム照会と幾何座標（安全余白含む）の決定論的計算
-
-`catalog` で情景に合う具象ピクトグラム（55 種）を確認し、`layout` で座標を計算します（サイクル図は正円 `ring` を使い、出力される `safe_center_radius` 内に中央要素を収めます）。
-
-```bash
-python <SKILL_DIR>/scripts/vector_figure_tool.py catalog --section icons --format markdown
-python <SKILL_DIR>/scripts/vector_figure_tool.py layout --type ring --count 4 --width 960 --height 480
-```
-
-### Step 3: 中間設計 JSON（Figure Spec）を作成し、ドライランで確認する
-
-[references/script-contract.md](references/script-contract.md) と [assets/example-spec.json](assets/example-spec.json) に従い、**既定は静止画（`motion: false`）** で中間設計 JSON を作成し、`--dry-run` で自動監査（衝突・文字過多・不要アニメ等）を確認します：
+3. 計画表で **同じ型が 3 枚以上、または続けて並んでいないか** を見直す。迷ったら「実物モック」「情景」「解剖図」など、具体物が見える型を優先する。
 
 ```bash
-python <SKILL_DIR>/scripts/vector_figure_tool.py render --spec <spec.json> --output <assets/figure.svg> --dry-run
+python <SKILL_DIR>/scripts/vector_figure_tool.py plan-docs --input <docs-dir> --format markdown
+python <SKILL_DIR>/scripts/vector_figure_tool.py catalog --section archetypes --format markdown
 ```
 
-### Step 4: 本実行して SVG を生成する
+### Step 2：SVG を直接描く
 
-ドライランでエラー・警告がゼロであることを確認し、`--dry-run` を外して出力します（既存ファイルの上書きが必要な場合のみ確認のうえ `--force` を付けます）：
+- [references/visual-design-guide.md](references/visual-design-guide.md) の寸法・線・色・文字の基準に従い、1 枚ずつ SVG を書く。同じ形を何度も描くときは、自分で小さな生成スクリプトを書いてもよい（構図は毎回考える）。
+- ルートには必ず次を付ける。
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" role="img"
+     aria-label="図で省いた説明を、ここに文章で書く"
+     font-family="BIZ UDPGothic, Yu Gothic UI, Meiryo, sans-serif"
+     data-figure-type="before-after" data-audit-profile="diagram">
+```
+
+- `data-figure-type` は `catalog --section archetypes` の ID。`data-audit-profile` は文字のモードに合わせる。絵で見せる図は `icon-rich`、言葉で組み立てを見せる図は `diagram`、画面・スライドのモックは `ui-mock`。
+- 絵で見せる図では、`catalog --section icons` のピクトグラムをそのまま使ってよい（必要なら形を描き直す）。同じ形の部品を何度も並べるときは `render` も使える（[references/script-contract.md](references/script-contract.md)）。どちらも、型や構図をそれに合わせるためには使わない。
+
+### Step 3：機械のガードを通す
 
 ```bash
-python <SKILL_DIR>/scripts/vector_figure_tool.py render --spec <spec.json> --output <assets/figure.svg>
+python <SKILL_DIR>/scripts/vector_figure_tool.py audit --input <assets-dir> --format text
 ```
 
-### Step 5: 厳格品質監査（`audit`）と本文の非重複チェック
+- **エラー（壊れた XML・ID・画像リンク）は必ず直す。**
+- `text_collision`・`text_overflow`・`small_font`・`heavy_stroke` は原則ゼロにする。
+- `low_variety`（同じ型が多すぎる）・`missing_figure_type` が出たら、計画表に戻って型を見直す。
+- `box_heavy`・`too_many_chars` は目安。モックや一覧で意図した場合は `data-audit-profile` を合わせる。
 
-生成した SVG フォルダ全体を `audit` にかけ、特に `text_collision`・`noisy_animation`・`too_many_chars`・`box_heavy` がゼロであることを確認します：
+### Step 4：PNG にして目で確かめる
 
 ```bash
-python <SKILL_DIR>/scripts/vector_figure_tool.py audit --input <assets-dir> --profile icon-rich --format text
+python <SKILL_DIR>/scripts/vector_figure_tool.py preview --input <assets-dir> --out-dir <作業用フォルダ> --sheet
 ```
 
-主な警告コードと改善アクション：
+`_sheet.png`（全図の一覧）と各 PNG を実際に見て、[references/visual-design-guide.md](references/visual-design-guide.md) の「目視チェックリスト」で確かめます。主な観点は次のとおりです。
 
-| 警告コード | 意味 | AI の改善アクション |
-|---|---|---|
-| `text_collision` | テキスト同士の重なり・過密近接（タイトル直下の詰まり含む） | キャンバス高さや正円半径・余白を広げ、中央要素を `safe_center_radius` 内に収める |
-| `noisy_animation` | 静止画原則に反するアニメーションがある | 装飾アニメを削除する。必須の動きなら `motion_reason` 明記＋ `--allow-motion` |
-| `too_many_chars` / `long_label` | 文字過多・文章ラベル化 | 説明を本文・`aria-label` へ移し、図内は 2〜8 文字に圧縮する（ただし比較軸は残す） |
-| `box_heavy` | 四角枠ばかりで視覚表現が乏しい | `timeline_bar`・`compare_rows`・情景ピクトグラム・`image` 要素を活用する |
-| `broken_image_ref`（エラー） | `<image>` 参照先不在 | パス修正、または Markdown 埋め込み向けに `--image-mode embed` を使用する |
-| `text_overflow` / `small_font` | はみ出し・極小文字 | ラベル短縮・座標見直し・`11px` 以上へ引き上げる |
+- 一覧で見て、同じような図ばかりになっていないか
+- 線が重くないか
+- 基準線が行ごとにばらばらの色になっていないか
+- 実物らしく見えるか
+- 文字が詰まっていないか
 
-最後に本文を読み直し、**「図の書き写し表や重複説明がないか」「背景・理由・影響・具体策を深掘りできているか」** を確認して完了します。
+直したら Step 3 からもう一度通します。
+
+### Step 5：本文を仕上げる
+
+図の下に、図と同じ内容の表や箇条書きを置いていないかを確かめます。本文には背景・理由・影響・コツを書きます。新しい図で不要になった古い図や重複した説明は整理します（大きく消すときは確認します）。最後に `plan-docs` で、リンク切れが 0 であることと、各文書の図の型の並びを確かめます。
 
 ## 失敗時の確認ポイント
 
-- 終了コードが `0` 以外の場合は標準エラー出力（stderr）の原因（廃止済み `eye` 等、未定義アイコン、画像ファイル不在、XML/ID エラー）を確認する
-- 既存ファイル保護で停止した場合は、別名にするかユーザー確認のうえ `--force` を付ける
-- Markdown から SVG を参照した場合は `plan-docs` を再実行し、`broken_svgs` が `0` であることを確認する
+- 終了コードが `0` 以外：標準エラー出力の原因（XML の閉じ忘れ、重複 ID、画像の参照先、ブラウザが見つからない）を確認する
+- `preview` が失敗する：`--browser` で Chrome / Edge の実行ファイルを指定する。日本語が豆腐になるなら、その環境に日本語フォントがあるかを確かめる
+- Markdown で画像が出ない：`plan-docs` の `broken_svgs` を確認する。SVG 内の外部画像は、Markdown 表示ではブロックされることがあるので Base64 で埋め込む
 
 ## スクリプト更新・見直し条件
 
-- よく使う構造パターンや情景ピクトグラムを `raw_svg` で 2 回以上繰り返し描いたとき → `scripts/vector_figure_tool.py` の標準要素・ピクトグラムへ昇格する
-- 案件ごとの配色・画像埋め込み方式・監査閾値を変えたいとき → スクリプト本体を書き換えず CLI 引数・`palette_overrides` で吸収する
-- 特定の 1 枚だけ特殊な曲線イラストが必要なとき → スクリプトへ無理に描画コードを増やさず、画像生成 AI（利用可能時）＋ `image` 要素で対応する
+- 同じ見落とし（重なり・太い線・偏りなど）を 2 回以上、目視で見つけたとき → `audit` の検査に足す
+- 監査が見た目の判断とずれて、誤検知が続くとき → 閾値を緩めるか、`data-audit-profile` で吸収する。図の型や構図を監査に合わせて変えない
+- 新しい図の型を 2 回以上使ったとき → `ARCHETYPES` と [references/figure-patterns.md](references/figure-patterns.md) に足す
 
 ## 参照
 
-- [scripts/vector_figure_tool.py](scripts/vector_figure_tool.py) — 55 種ピクトグラム・幾何計算・`timeline_bar` / `compare_rows` / `image` 生成・衝突＆不要アニメ監査・Markdown 棚卸し
-- [references/visual-design-guide.md](references/visual-design-guide.md) — 認知科学 4 大セオリー（NN/g・Mayer・ゲシュタルト・Tufte）、正円サイクル・共通軸比較・画像生成使い分け・非重複ルール
-- [references/script-contract.md](references/script-contract.md) — CLI 引数・Figure Spec v2 スキーマ・全監査コード・検証コマンド
-- [assets/example-spec.json](assets/example-spec.json) — 正円サイクル・静止画原則に準拠した中間設計 JSON サンプル
+- [references/figure-patterns.md](references/figure-patterns.md) — 図の型 21 種：いつ使うか・描き方・落とし穴
+- [references/visual-design-guide.md](references/visual-design-guide.md) — 認知科学の土台、寸法・線・色・文字の基準、目視チェックリスト
+- [references/script-contract.md](references/script-contract.md) — CLI 引数、SVG ルート属性、監査コード、任意の `render` 仕様
+- [scripts/vector_figure_tool.py](scripts/vector_figure_tool.py) — ガード（audit / plan-docs / preview）と補助（catalog / layout / render）
+- [assets/example-spec.json](assets/example-spec.json) — 任意の `render` 用の中間設計 JSON 例

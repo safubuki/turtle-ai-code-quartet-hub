@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""親しみやすく分かりやすいベクター図解の設計支援・決定論的生成・品質監査ツール。
+"""ベクター図解の「ガード」と「補助」のツール。図そのものは AI が SVG を直接描く。
 
-Windows と Linux（Ubuntu）の両方で追加依存なしに動くよう、
-Python 標準ライブラリのみで構成しています。
+Windows と Linux（Ubuntu）・macOS で追加依存なしに動くよう、Python 標準ライブラリのみで構成しています。
 
-設計の原則:
-  - 静止画が既定（motion=False）。動きは状態変化・段階展開など意味があるときだけ明示指定する
-  - 純粋 SVG ピクトグラムを基本とし、キャラクターや複雑な具体物は <image> で埋め込み・再利用できる
-  - 文字だらけ枠囲い・不要アニメーション・リンク切れ画像を機械的に検出する
+役割:
+  - ガード（必ず使う）: 壊れた SVG・文字の重なりやはみ出し・極小文字・太すぎる線・不要なアニメ・
+    リンク切れ画像・図の型の偏りを機械的に見つける（audit / plan-docs）。PNG にして目で確かめる（preview）
+  - 補助（必要なときだけ）: アイコン素材と配色の照会（catalog）、座標計算（layout）、
+    同じ形の部品を量産するときの定型生成（render）。図の型や構図をこのツールの部品に合わせる必要はない
 
 サブコマンド:
-  catalog    組み込みテーマ・純粋SVGピクトグラム（56種）・構図アーキタイプ一覧を表示
-  layout     円環・楕円・2/3分割・グリッド・階段・レーン・放射・ファン接続の座標を計算
-  render     中間設計 JSON（Figure Spec）から標準準拠 SVG を決定論的に生成（画像埋め込み対応）
-  audit      SVG 単体またはディレクトリ一括で XML・文字過多・枠偏重・不要アニメ・画像リンクを監査
-  plan-docs  ワークスペース内の Markdown を走査し、図解密度とリンク整合性を棚卸し
+  audit      SVG 単体またはフォルダを監査（data-audit-profile・data-figure-type を読む）
+  plan-docs  Markdown を走査し、図の密度・リンク切れ・文書ごとの図の型の偏りと連続を棚卸し
+  preview    ローカルの Chrome / Edge で PNG と一覧シートを作る
+  catalog    図の型 ID（data-figure-type）・純粋 SVG ピクトグラム・配色の一覧
+  layout     円環・グリッド・レーンなどの座標計算（任意）
+  render     中間設計 JSON から定型の SVG を生成（任意。量産用の補助）
 """
 
 from __future__ import annotations
@@ -25,7 +26,10 @@ import json
 import math
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -164,18 +168,34 @@ SEMANTIC_TONES: dict[str, dict[str, str]] = {
     "muted": {"stroke": "#94a3b8", "fill": "#f8fafc", "text": "#475569"},
 }
 
+# 図の型（figure type）。SVG ルートの data-figure-type に書き、audit / plan-docs が偏りを数える。
+# 型の選び方・描き方は references/figure-patterns.md（自然言語）が正本。ここは ID と一言説明だけを持つ。
 ARCHETYPES: list[dict[str, str]] = [
-    {"id": "before-after", "name": "Before / After 対比（2分割）", "best_for": "課題と解決策、誤った運用と正しい運用の直感的な比較"},
-    {"id": "cycle-loop", "name": "循環ループ（円環 / オーバル軌道）", "best_for": "フィードバックループ、運用サイクル、継続改善プロセス"},
-    {"id": "steps-ladder", "name": "階段 / はしご（段階的成長・強さ）", "best_for": "成熟度モデル、導入ステップ、強制力の強さ比較"},
-    {"id": "pipeline-lanes", "name": "配線パイプライン（複数入力→合流→関所→出力）", "best_for": "自動化トリガー、供給・処理経路、承認フロー"},
-    {"id": "fan-hub", "name": "ファンイン / ファンアウト（集約・配分ハブ）", "best_for": "多源泉の統合、1つの設定・教訓を複数箇所へ展開する構成"},
-    {"id": "filter-bundle", "name": "選択・フィルタ・組み立て（棚→鍵→束→検査）", "best_for": "条件抽出、権限フィルタ、コンテキスト注入"},
-    {"id": "matrix-2axis", "name": "2軸ポジショニングマップ", "best_for": "4分類の整理、強さ×範囲やコスト×効果の地図"},
-    {"id": "anatomy-callout", "name": "実物解剖図（中央実物＋引き出し線→アイコン）", "best_for": "ファイル構造、設定項目、カードやデータ構造の解説"},
-    {"id": "radial-catalog", "name": "放射カタログ / 展開グラフ", "best_for": "全体メニュー、選択肢一覧、階層と共通要素の展開"},
-    {"id": "overview-zoom", "name": "3コマ拡大 / 推移ミニチャート", "best_for": "全体→絞込→詳細の手順、回数推移やダッシュボード構成"},
+    {"id": "scene", "name": "情景イラスト", "best_for": "人・物・場所で状況や役割を一目で見せる（発表の場面、作業の様子）"},
+    {"id": "mock-screen", "name": "実物モック（画面・スライド・帳票）", "best_for": "画面構成・スライドの作り方・UI を本物らしく見せる"},
+    {"id": "before-after", "name": "悪い例／良い例", "best_for": "同じ題材の 2 つの姿を並べ、直し方を見せる"},
+    {"id": "anatomy-callout", "name": "解剖図（実物＋引き出し線）", "best_for": "1 つの実物の各部の役割・ルールを説明する"},
+    {"id": "branch-flow", "name": "分かれ道", "best_for": "1 つの起点から NG / OK など結果の違う道に分かれる"},
+    {"id": "pipeline", "name": "配線・流れ", "best_for": "入力 → 処理 → 出力、関所、複数経路の合流"},
+    {"id": "sequence", "name": "手順・コマ送り", "best_for": "順番に起きることを、同じ画面の変化として並べる"},
+    {"id": "swimlane-timeline", "name": "時間軸とレーン", "best_for": "時間そのものが論点のとき（ずれ・重なり・期間）"},
+    {"id": "bar-compare", "name": "量の比較（棒）", "best_for": "長さ・回数・時間などの量を 1 本の共通の目盛りで比べる"},
+    {"id": "meter-scale", "name": "メーター・ものさし", "best_for": "範囲・しきい値・良い／悪いの目安ゾーンを見せる"},
+    {"id": "matrix-2axis", "name": "2 軸マップ", "best_for": "2 つの観点で 4 つに分ける、位置で比べる"},
+    {"id": "table-analogy", "name": "対応表・たとえ表", "best_for": "仕組みと身近なものの対応、項目ごとの比較"},
+    {"id": "hub-spoke", "name": "中心と放射", "best_for": "1 つの原因から複数の効果、1 つの元から複数の行き先"},
+    {"id": "cycle", "name": "循環", "best_for": "本当に回り続ける内容だけ（回らないものに使わない）"},
+    {"id": "ladder-steps", "name": "はしご・段階", "best_for": "強さ・成熟度・段階が上がっていくこと"},
+    {"id": "layers-stack", "name": "重ね合わせ・階層", "best_for": "透明シートの重なり、積み木の層、優先順"},
+    {"id": "catalog-grid", "name": "型の一覧（小さな複製）", "best_for": "同じ枠の中で種類違いを並べる（スライドの型、グラフの種類）"},
+    {"id": "storyboard", "name": "絵コンテ・サムネイル列", "best_for": "全体の構成を縮小版の並びで一度に見せる"},
+    {"id": "zoom-panels", "name": "全体 → 拡大のコマ", "best_for": "全体から絞って詳細へ、の見方の順"},
+    {"id": "checklist-sheet", "name": "チェックシート・早見表", "best_for": "確かめることを時期や場面ごとに一覧で渡す"},
+    {"id": "tree-network", "name": "木・つながり", "best_for": "階層、部品構成、ノードのつながり"},
 ]
+
+# 四角形そのものが表現の中身になる図の型（box_heavy を問わない）
+RECT_NATIVE_TYPES = {"bar-compare", "storyboard", "catalog-grid", "mock-screen", "table-analogy", "checklist-sheet"}
 
 AUDIT_PROFILES: dict[str, dict[str, float]] = {
     "icon-rich": {
@@ -187,8 +207,8 @@ AUDIT_PROFILES: dict[str, dict[str, float]] = {
         "max_animations": 0,
     },
     "diagram": {
-        "max_chars": 360,
-        "max_label_chars": 24,
+        "max_chars": 420,
+        "max_label_chars": 30,
         "min_visual_ratio": 0.25,
         "min_visual_shapes": 2,
         "min_font_size": 10.5,
@@ -783,7 +803,7 @@ def cmd_catalog(args: argparse.Namespace) -> int:
             lines.append(f"| `{key}` | {desc} |")
         lines.append("")
     if "archetypes" in payload:
-        lines.append("## 10大構図アーキタイプ")
+        lines.append(f"## 図の型（{len(ARCHETYPES)}種・data-figure-type に書く ID）")
         lines.append("| ID | 構図名 | 向いている説明 |")
         lines.append("|---|---|---|")
         for item in ARCHETYPES:
@@ -1814,9 +1834,14 @@ class SvgBuilder:
             self.add_element(el, idx)
 
         bg_id = f"{self.prefix}-bg"
+        extra = ""
+        if self.spec.get("figure_type"):
+            extra += f' data-figure-type="{esc(self.spec["figure_type"])}"'
+        if self.spec.get("audit_profile"):
+            extra += f' data-audit-profile="{esc(self.spec["audit_profile"])}"'
         lines: list[str] = [
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {fmt_num(self.width)} {fmt_num(self.height)}" '
-            f'role="img" aria-label="{esc(self.aria_label)}" font-family="{UD_FONT}">',
+            f'role="img" aria-label="{esc(self.aria_label)}" font-family="{UD_FONT}"{extra}>',
             f"  <title>{esc(self.title or self.aria_label)}</title>",
             "  <defs>",
             f'    <linearGradient id="{bg_id}" x1="0" y1="0" x2="1" y2="1">',
@@ -2024,6 +2049,8 @@ def audit_svg_content(
     pill_boxes: list[tuple[float, float, float, float]] = []
     has_title = False
     has_font_family = bool(root.attrib.get("font-family"))
+    stroked_shapes = 0
+    heavy_strokes: list[float] = []
     marker_paths = 0
     image_count = 0
     visual_component_bonus = 0
@@ -2039,7 +2066,7 @@ def audit_svg_content(
         in_marker: bool,
         in_defs: bool,
     ) -> None:
-        nonlocal has_title, has_font_family, marker_paths, image_count, visual_component_bonus
+        nonlocal has_title, has_font_family, marker_paths, image_count, visual_component_bonus, stroked_shapes
         tag = el.tag.split("}")[-1]
         tag_counts[tag] = tag_counts.get(tag, 0) + 1
 
@@ -2080,6 +2107,20 @@ def audit_svg_content(
 
         if in_marker and tag in ("path", "polygon", "circle", "rect"):
             marker_paths += 1
+
+        # 線の太さ（marker・defs の中は除く）。太い線が多いと重たく見える
+        if not in_marker and not in_defs and tag in ("path", "line", "rect", "circle", "ellipse", "polyline", "polygon"):
+            style = el.attrib.get("style", "")
+            sm = re.search(r"stroke-width\s*:\s*([0-9.]+)", style)
+            sw_val = parse_number(sm.group(1)) if sm else parse_number(el.attrib.get("stroke-width"))
+            stroke_val = (el.attrib.get("stroke") or "").strip()
+            sm2 = re.search(r"stroke\s*:\s*([^;]+)", style)
+            if sm2:
+                stroke_val = sm2.group(1).strip()
+            if stroke_val and stroke_val != "none":
+                stroked_shapes += 1
+                if sw_val is not None and sw_val >= 3.0:
+                    heavy_strokes.append(sw_val)
 
         cur_fs = parse_number(el.attrib.get("font-size")) or inherited_fs
         tf = el.attrib.get("transform", "").strip()
@@ -2200,7 +2241,9 @@ def audit_svg_content(
                 f"文章に近い長いラベルが {len(long_labels)} 件あります（上限 {int(cfg['max_label_chars'])}文字）: {', '.join(long_labels[:3])}",
             )
         )
-    if visual_ratio < cfg["min_visual_ratio"] or visual_shapes < cfg["min_visual_shapes"]:
+    # 棒グラフ・絵コンテ・一覧・モック・表・チェックシートは、四角そのものが中身なので枠の多さを問わない
+    figure_type = (root.attrib.get("data-figure-type") or "").strip()
+    if figure_type not in RECT_NATIVE_TYPES and (visual_ratio < cfg["min_visual_ratio"] or visual_shapes < cfg["min_visual_shapes"]):
         warnings.append(
             AuditIssue(
                 "box_heavy",
@@ -2242,6 +2285,13 @@ def audit_svg_content(
                 f"テキスト同士の重なり・過密近接（タイトル直下の詰まり含む）が {len(collision_hits)} 組あります: {', '.join(collision_hits[:3])}。余白や配置半径を広げてください。",
             )
         )
+    if len(heavy_strokes) >= 4 and len(heavy_strokes) / max(stroked_shapes, 1) > 0.2:
+        warnings.append(
+            AuditIssue(
+                "heavy_stroke",
+                f"太い線（stroke-width >= 3）が {len(heavy_strokes)} / {stroked_shapes} 本あります。枠や区切りは 1〜1.5、強調でも 2〜2.5 を目安にし、重たい印象を避けてください。",
+            )
+        )
     if emoji_hits:
         warnings.append(
             AuditIssue(
@@ -2276,6 +2326,7 @@ def audit_svg_content(
         "text_overflow": 12,
         "text_collision": 15,
         "unicode_emoji": 10,
+        "heavy_stroke": 8,
         "missing_a11y": 8,
         "missing_font": 4,
     }
@@ -2295,6 +2346,9 @@ def audit_svg_content(
         "visual_shapes": visual_shapes,
         "visual_ratio": visual_ratio,
         "animation_count": anim_count,
+        "stroked_shapes": stroked_shapes,
+        "heavy_strokes": len(heavy_strokes),
+        "figure_type": figure_type,
         "profile": profile,
     }
     return AuditResult(
@@ -2324,12 +2378,20 @@ def cmd_audit(args: argparse.Namespace) -> int:
     if args.allow_motion and eff_max_anim is None:
         eff_max_anim = 20
 
+    def file_profile(text: str) -> str:
+        """SVG ルートの data-audit-profile があればそれを使う（画面モックは ui-mock など）。"""
+        m = re.search(r"<svg\b[^>]*\bdata-audit-profile=\"([A-Za-z-]+)\"", text)
+        if m and m.group(1) in AUDIT_PROFILES and not args.force_profile:
+            return m.group(1)
+        return args.profile
+
+    texts = {p: p.read_text(encoding="utf-8-sig", errors="replace") for p in files}
     results = [
         audit_svg_content(
-            p.read_text(encoding="utf-8-sig", errors="replace"),
+            texts[p],
             source_name=str(p),
             base_dir=p.resolve().parent,
-            profile=args.profile,
+            profile=file_profile(texts[p]),
             max_chars=args.max_chars,
             max_label_chars=args.max_label_chars,
             min_visual_ratio=args.min_visual_ratio,
@@ -2343,12 +2405,14 @@ def cmd_audit(args: argparse.Namespace) -> int:
     error_files = sum(1 for r in results if r.errors)
     warning_files = sum(1 for r in results if r.warnings)
     avg_score = round(sum(r.score for r in results) / len(results), 1) if results else 100.0
+    variety = check_variety([(Path(r.file).name, r.metrics.get("figure_type", "")) for r in results])
     summary = {
         "files_checked": len(results),
         "error_files": error_files,
         "warning_files": warning_files,
         "average_score": avg_score,
         "profile": args.profile,
+        "variety": variety,
         "results": [asdict(r) for r in results],
     }
 
@@ -2369,11 +2433,43 @@ def cmd_audit(args: argparse.Namespace) -> int:
                 print(f"    ERROR [{e['code']}]: {e['message']}")
             for w in r.warnings:
                 print(f"    WARN  [{w['code']}]: {w['message']}")
+        if variety["counts"]:
+            dist = ", ".join(f"{k}={v}" for k, v in sorted(variety["counts"].items(), key=lambda kv: -kv[1]))
+            print(f"Figure types: {dist}")
+        for w in variety["warnings"]:
+            print(f"    WARN  [{w['code']}]: {w['message']}")
         print(f"Summary: checked={len(results)}, error_files={error_files}, warning_files={warning_files}, avg_score={avg_score}")
 
-    if error_files > 0 or (args.strict and warning_files > 0):
+    if error_files > 0 or (args.strict and (warning_files > 0 or variety["warnings"])):
         return 1
     return 0
+
+
+def check_variety(items: list[tuple[str, str]], ordered: bool = False) -> dict[str, Any]:
+    """図の型（data-figure-type）の偏りを数える。型の良し悪しは判断せず、偏り・連続・未記入だけを知らせる。"""
+
+    counts: dict[str, int] = {}
+    missing = [name for name, t in items if not t]
+    unknown = sorted({t for _, t in items if t and t not in {a["id"] for a in ARCHETYPES}})
+    for _, t in items:
+        if t:
+            counts[t] = counts.get(t, 0) + 1
+    warnings: list[dict[str, str]] = []
+    n = len(items)
+    if n >= 3 and missing:
+        warnings.append({"code": "missing_figure_type", "message": f"data-figure-type が書かれていない図が {len(missing)} 枚あります: {', '.join(missing[:5])}"})
+    if unknown:
+        warnings.append({"code": "unknown_figure_type", "message": f"一覧にない図の型 ID があります: {', '.join(unknown)}（catalog --section archetypes で確認。新しい型なら一覧へ追加）"})
+    if n >= 4 and counts:
+        limit = max(2, n // 3)
+        over = {k: v for k, v in counts.items() if v > limit}
+        if over:
+            warnings.append({"code": "low_variety", "message": f"同じ型が多すぎます（{n} 枚中、上限 {limit} 枚）: " + ", ".join(f"{k}={v}" for k, v in over.items()) + "。伝えたいことに合う別の型（references/figure-patterns.md）を検討してください。"})
+    if ordered:
+        for (a_name, a_t), (b_name, b_t) in zip(items, items[1:]):
+            if a_t and a_t == b_t:
+                warnings.append({"code": "same_type_in_a_row", "message": f"同じ型 {a_t} が続いています: {a_name} → {b_name}"})
+    return {"counts": counts, "missing": missing, "warnings": warnings}
 
 
 # =====================================================================
@@ -2416,6 +2512,22 @@ def cmd_plan_docs(args: argparse.Namespace) -> int:
                     if not resolved.exists():
                         broken_svgs.append(raw_target)
 
+        fig_types: list[tuple[str, str]] = []
+        for link in svg_links:
+            if link.startswith(("http://", "https://")) or link in broken_svgs:
+                continue
+            try:
+                head = (md.parent / link).resolve().read_text(encoding="utf-8-sig", errors="replace")[:4000]
+            except OSError:
+                continue
+            tm = re.search(r"<svg\b[^>]*\bdata-figure-type=\"([^\"]+)\"", head)
+            fig_types.append((Path(link).name, tm.group(1).strip() if tm else ""))
+        doc_variety = check_variety(fig_types, ordered=True)
+        doc_variety["warnings"] = [w for w in doc_variety["warnings"] if w["code"] != "low_variety"]
+        same_doc = {k: v for k, v in doc_variety["counts"].items() if v > 2}
+        if same_doc:
+            doc_variety["warnings"].append({"code": "low_variety", "message": "1 つの文書で同じ型が 3 枚以上: " + ", ".join(f"{k}={v}" for k, v in same_doc.items())})
+
         recommended_total = max(1, math.ceil(line_count / target_lpf)) if line_count >= 25 else 0
         suggested_add = max(0, recommended_total - len(svg_links))
         rel = str(md.relative_to(base_dir)).replace("\\", "/") if md != base_dir else md.name
@@ -2429,10 +2541,18 @@ def cmd_plan_docs(args: argparse.Namespace) -> int:
             "broken_svgs": broken_svgs,
             "lines_per_figure": round(line_count / len(svg_links), 1) if svg_links else None,
             "suggested_additional_figures": suggested_add,
+            "figure_types": [t for _, t in fig_types],
+            "variety_warnings": doc_variety["warnings"],
         })
 
+    all_types: dict[str, int] = {}
+    for r in rows:
+        for t in r["figure_types"]:
+            if t:
+                all_types[t] = all_types.get(t, 0) + 1
     payload = {
         "target": str(target),
+        "figure_type_counts": all_types,
         "target_lines_per_figure": target_lpf,
         "markdown_files": len(rows),
         "total_svgs_referenced": sum(r["svg_count"] for r in rows),
@@ -2448,17 +2568,145 @@ def cmd_plan_docs(args: argparse.Namespace) -> int:
     lines = [
         f"# ドキュメント図解棚卸し（対象: {target} / 目安: {target_lpf}行ごとに1枚）",
         "",
-        "| ファイル | 行数 | H2見出し | 既存SVG | リンク切れ | 追加推奨 |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| ファイル | 行数 | H2見出し | 既存SVG | リンク切れ | 追加推奨 | 図の型（登場順） |",
+        "|---|---:|---:|---:|---:|---:|---|",
     ]
     for r in rows:
+        types = " → ".join(t or "?" for t in r["figure_types"]) or "—"
         lines.append(
-            f"| `{r['file']}` | {r['lines']} | {r['h2_count']} | {r['svg_count']} | {len(r['broken_svgs'])} | +{r['suggested_additional_figures']} |"
+            f"| `{r['file']}` | {r['lines']} | {r['h2_count']} | {r['svg_count']} | {len(r['broken_svgs'])} | +{r['suggested_additional_figures']} | {types} |"
         )
     if not rows:
-        lines.append("| (Markdown ファイルなし) | 0 | 0 | 0 | 0 | 0 |")
+        lines.append("| (Markdown ファイルなし) | 0 | 0 | 0 | 0 | 0 | — |")
+    if all_types:
+        lines += ["", "**図の型の内訳**：" + "、".join(f"`{k}` {v}" for k, v in sorted(all_types.items(), key=lambda kv: -kv[1]))]
+    notes = [f"- `{r['file']}`：{w['message']}" for r in rows for w in r["variety_warnings"]]
+    if notes:
+        lines += ["", "**型の偏り・連続の注意**", *notes]
     print("\n".join(lines))
     return 0
+
+
+# =====================================================================
+# サブコマンド 6: preview（ローカルの Chrome / Edge で PNG にする：AI が目で見て確かめるため）
+# =====================================================================
+
+def find_browser(explicit: str | None = None) -> str | None:
+    """Chrome / Edge / Chromium の実行ファイルを探す（引数 → 環境変数 VFC_BROWSER → OS ごとの既定の場所）。"""
+
+    candidates: list[str] = []
+    if explicit:
+        candidates.append(explicit)
+    if os.environ.get("VFC_BROWSER"):
+        candidates.append(os.environ["VFC_BROWSER"])
+    if sys.platform.startswith("win"):
+        for base in (os.environ.get("PROGRAMFILES(X86)"), os.environ.get("PROGRAMFILES"), os.environ.get("LOCALAPPDATA")):
+            if base:
+                candidates.append(os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"))
+                candidates.append(os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"))
+    elif sys.platform == "darwin":
+        candidates += [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ]
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "msedge", "chrome"):
+        found = shutil.which(name)
+        if found:
+            candidates.append(found)
+    for cand in candidates:
+        if cand and Path(cand).exists():
+            return cand
+    return None
+
+
+def svg_viewbox_size(path: Path) -> tuple[float, float]:
+    head = path.read_text(encoding="utf-8-sig", errors="replace")[:4000]
+    m = re.search(r'viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)', head)
+    if m:
+        return float(m.group(1)), float(m.group(2))
+    return float(DEFAULT_WIDTH), float(DEFAULT_HEIGHT)
+
+
+def svg_figure_type(path: Path) -> str:
+    head = path.read_text(encoding="utf-8-sig", errors="replace")[:4000]
+    m = re.search(r'<svg\b[^>]*\bdata-figure-type="([^"]+)"', head)
+    return m.group(1) if m else ""
+
+
+def browser_screenshot(browser: str, url: str, out_png: Path, width: int, height: int, scale: float, timeout: int) -> bool:
+    with tempfile.TemporaryDirectory(prefix="vfc-profile-") as profile_dir:
+        cmd = [
+            browser, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+            "--no-default-browser-check", f"--user-data-dir={profile_dir}",
+            f"--window-size={width},{height}", f"--force-device-scale-factor={scale}",
+            f"--screenshot={out_png}", url,
+        ]
+        try:
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired:
+            return False
+    return out_png.exists() and out_png.stat().st_size > 0
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    target: Path = args.input
+    if not target.exists():
+        raise FileNotFoundError(f"対象パスが存在しません: {target}")
+    files = [target] if target.is_file() else sorted(target.glob("*.svg"))
+    if not files:
+        raise FileNotFoundError(f"SVG が見つかりません: {target}")
+    out_dir: Path = args.out_dir
+    plan = [{"svg": str(f), "png": str(out_dir / (f.stem + ".png"))} for f in files]
+    sheet_png = out_dir / "_sheet.png"
+    if args.dry_run:
+        print(json.dumps({"dry_run": True, "files": plan, "sheet": str(sheet_png) if args.sheet else None}, ensure_ascii=False, indent=2))
+        return 0
+
+    browser = find_browser(args.browser)
+    if not browser:
+        raise RuntimeError("Chrome / Edge / Chromium が見つかりません。--browser か環境変数 VFC_BROWSER で実行ファイルを指定してください。")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    made: list[str] = []
+    failed: list[str] = []
+    width = int(args.width)
+    for f in files:
+        vw, vh = svg_viewbox_size(f)
+        height = max(50, int(round(width * vh / vw)))
+        png = (out_dir / (f.stem + ".png")).resolve()
+        if png.exists():
+            png.unlink()
+        ok = browser_screenshot(browser, f.resolve().as_uri(), png, width, height, args.scale, args.timeout)
+        (made if ok else failed).append(str(png))
+
+    sheet_made = None
+    if args.sheet and files:
+        col_w = 780
+        cells = []
+        heights = []
+        for f in files:
+            vw, vh = svg_viewbox_size(f)
+            heights.append(col_w * vh / vw + 34)
+            ftype = svg_figure_type(f) or "type?"
+            cells.append(
+                f'<figure style="margin:0;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:6px">'
+                f'<img src="{f.resolve().as_uri()}" style="width:100%;display:block">'
+                f'<figcaption style="font:12px sans-serif;color:#334155;margin-top:4px">{esc(f.name)} ・ <b>{esc(ftype)}</b></figcaption></figure>'
+            )
+        rows_h = sum(max(heights[i:i + 2]) + 10 for i in range(0, len(heights), 2))
+        html = (
+            '<!DOCTYPE html><html><body style="margin:0;padding:10px;background:#e2e8f0;width:1600px;'
+            'display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start">' + "".join(cells) + "</body></html>"
+        )
+        sheet_html = out_dir / "_sheet.html"
+        sheet_html.write_text(html, encoding="utf-8")
+        if sheet_png.exists():
+            sheet_png.unlink()
+        if browser_screenshot(browser, sheet_html.resolve().as_uri(), sheet_png.resolve(), 1620, int(rows_h + 30), 1.0, args.timeout):
+            sheet_made = str(sheet_png.resolve())
+
+    print(json.dumps({"browser": browser, "pngs": made, "failed": failed, "sheet": sheet_made}, ensure_ascii=False, indent=2))
+    return 0 if not failed else 1
 
 
 # =====================================================================
@@ -2467,18 +2715,18 @@ def cmd_plan_docs(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="親しみやすく分かりやすいベクター図解（静止画原則・画像埋め込み対応）の設計支援・生成・品質監査ツール"
+        description="ベクター図解のガード（監査・プレビュー）と補助（素材照会・座標計算・定型生成）のツール。図は AI が SVG を直接描く"
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # catalog
-    p_cat = subparsers.add_parser("catalog", help="組み込みテーマ・純粋SVGピクトグラム・構図アーキタイプ一覧を表示")
+    p_cat = subparsers.add_parser("catalog", help="図の型 ID・純粋 SVG ピクトグラム・配色の一覧を表示")
     p_cat.add_argument("--section", choices=["all", "themes", "icons", "archetypes"], default="all", help="表示セクション")
     p_cat.add_argument("--format", choices=["json", "markdown"], default="json", help="出力形式（既定: json）")
     p_cat.set_defaults(func=cmd_catalog)
 
     # layout
-    p_lay = subparsers.add_parser("layout", help="図解構図の幾何座標・領域・ベジェ経路を決定論的に計算")
+    p_lay = subparsers.add_parser("layout", help="（任意）円環・グリッド・レーンなどの座標を計算")
     p_lay.add_argument(
         "--type",
         choices=["ring", "ellipse", "columns", "grid", "steps", "lanes", "radial", "fan"],
@@ -2501,7 +2749,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lay.set_defaults(func=cmd_layout)
 
     # render
-    p_ren = subparsers.add_parser("render", help="中間設計 JSON（Figure Spec）から SVG を決定論的に生成")
+    p_ren = subparsers.add_parser("render", help="（任意・量産用の補助）中間設計 JSON から定型の SVG を生成")
     p_ren.add_argument("--spec", "--input", dest="spec", type=Path, required=True, help="中間設計 JSON ファイルパス")
     p_ren.add_argument("--output", type=Path, help="出力先 SVG ファイルパス（省略時は標準出力へ SVG 出力）")
     p_ren.add_argument("--theme", choices=list(THEMES.keys()), help="テーマ配色を上書き指定")
@@ -2514,7 +2762,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.set_defaults(func=cmd_render)
 
     # audit
-    p_aud = subparsers.add_parser("audit", help="SVG の XML・文字過多・枠偏重・不要アニメ・画像リンクを監査")
+    p_aud = subparsers.add_parser("audit", help="SVG の XML・文字の重なり/はみ出し・極小文字・太い線・不要アニメ・画像リンク・図の型の偏りを監査")
     p_aud.add_argument("--input", type=Path, required=True, help="監査対象の SVG ファイルまたはディレクトリ")
     p_aud.add_argument("--profile", choices=list(AUDIT_PROFILES.keys()), default="icon-rich", help="監査プロファイル（既定: icon-rich）")
     p_aud.add_argument("--max-chars", type=int, help="総文字数の警告上限を上書き")
@@ -2527,15 +2775,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--exclude", default=".git,node_modules,.venv,dist,build", help="ディレクトリ走査時の除外名（カンマ区切り）")
     p_aud.add_argument("--format", choices=["json", "text"], default="text", help="出力形式（既定: text）")
     p_aud.add_argument("--strict", action="store_true", help="警告がある場合も終了コード 1 を返す")
+    p_aud.add_argument("--force-profile", action="store_true", help="SVG の data-audit-profile を無視して --profile を全ファイルに使う")
     p_aud.set_defaults(func=cmd_audit)
 
     # plan-docs
-    p_pln = subparsers.add_parser("plan-docs", help="Markdown 文書群の図解密度と SVG リンク整合性を棚卸し")
+    p_pln = subparsers.add_parser("plan-docs", help="Markdown 文書群の図解密度・SVG リンク切れ・文書ごとの図の型の偏りを棚卸し")
     p_pln.add_argument("--input", type=Path, required=True, help="対象ディレクトリまたは Markdown ファイル")
     p_pln.add_argument("--target-lines-per-figure", type=int, default=60, help="図1枚あたりの目安行数（既定: 60）")
     p_pln.add_argument("--exclude", default=".git,node_modules,.venv,dist,build,output", help="除外ディレクトリ名（カンマ区切り）")
     p_pln.add_argument("--format", choices=["json", "markdown"], default="json", help="出力形式（既定: json）")
     p_pln.set_defaults(func=cmd_plan_docs)
+
+    # preview
+    p_pre = subparsers.add_parser("preview", help="SVG をローカルの Chrome / Edge で PNG にして目で確かめる（一覧シートも作れる）")
+    p_pre.add_argument("--input", type=Path, required=True, help="SVG ファイル、または SVG が入ったフォルダ")
+    p_pre.add_argument("--out-dir", type=Path, required=True, help="PNG の出力先（作業用フォルダを推奨。同名の PNG は作り直す）")
+    p_pre.add_argument("--width", type=float, default=960, help="PNG の幅（既定: 960。高さは viewBox の比率で決まる）")
+    p_pre.add_argument("--scale", type=float, default=1.0, help="拡大率（既定: 1。細部を見たいときは 2）")
+    p_pre.add_argument("--sheet", action="store_true", help="全 SVG を 2 列に並べた一覧シート _sheet.png も作る（型の偏りを一目で見る）")
+    p_pre.add_argument("--browser", help="Chrome / Edge の実行ファイル（省略時は自動検出、または環境変数 VFC_BROWSER）")
+    p_pre.add_argument("--timeout", type=int, default=60, help="1 枚あたりの待ち時間の上限（秒）")
+    p_pre.add_argument("--dry-run", action="store_true", help="作る予定の PNG だけを表示する")
+    p_pre.set_defaults(func=cmd_preview)
 
     return parser
 
