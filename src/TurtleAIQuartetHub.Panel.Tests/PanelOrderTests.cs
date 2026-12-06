@@ -53,7 +53,7 @@ internal static class PanelOrderTests
         Verify("控えのページまたぎ挿入で順序とページへの反映を保持する", store =>
         {
             var firstPageSlot = store.StoredPanelPages[0].Slots[1];
-            var secondPageSlot = store.StoredPanelPages[1].Slots[2];
+            var secondPageSlot = store.StoredPanelPages[1].Slots[1];
             return store.MoveStoredPanelContents(store.StoredPanels[1], store.StoredPanels[6])
                 && string.Join(",", store.StoredPanels.Take(8).Select(slot => slot.PanelTitle)) == "1,3,4,5,6,7,2,8"
                 && ReferenceEquals(firstPageSlot, store.StoredPanels[1]) && firstPageSlot.PanelTitle == "3"
@@ -64,52 +64,52 @@ internal static class PanelOrderTests
 
         Verify("控えの空き位置への移動と上方向への挿入が内容を失わない", store =>
         {
-            store.MoveStoredPanelContents(store.StoredPanels[0], store.StoredPanels[9]);
-            var movedToEmpty = store.StoredPanels[9].PanelTitle == "1" && !store.StoredPanels[8].HasContent;
-            store.MoveStoredPanelContents(store.StoredPanels[9], store.StoredPanels[0]);
+            store.MoveStoredPanelContents(store.StoredPanels[0], store.StoredPanels[11]);
+            var movedToEmpty = store.StoredPanels[11].PanelTitle == "1" && !store.StoredPanels[10].HasContent;
+            store.MoveStoredPanelContents(store.StoredPanels[11], store.StoredPanels[0]);
             return movedToEmpty
-                && string.Join(",", store.StoredPanels.Take(8).Select(slot => slot.PanelTitle)) == "1,2,3,4,5,6,7,8"
-                && !store.StoredPanels[8].HasContent && !store.StoredPanels[9].HasContent;
+                && string.Join(",", store.StoredPanels.Take(10).Select(slot => slot.PanelTitle)) == "1,2,3,4,5,6,7,8,9,10"
+                && !store.StoredPanels[10].HasContent && !store.StoredPanels[11].HasContent;
         }, failures);
 
-        Verify("一覧で空きへ移動すると移動元ページだけを前詰めし他ページは動かさない", store =>
+        Verify("一覧で空きへ移動しても移動元を前詰めせず他カードの位置をそのまま維持する", store =>
         {
-            var moved = store.TryMoveStoredPanelInOverview(store.StoredPanels[1], store.StoredPanels[8], out var swapped);
+            var moved = store.TryMoveStoredPanelInOverview(store.StoredPanels[1], store.StoredPanels[10], out var swapped);
             var restored = new StatusStore(store.Config);
             return moved && !swapped
-                && StoredTitles(store, 0, 4) == "1,3,4,"
-                && StoredTitles(store, 4, 4) == "5,6,7,8"
-                && StoredTitles(store, 8, 4) == "2,,,"
-                && store.StoredPanels[8].WorkspacePath == @"C:\order\stored-2"
-                && store.StoredPanels[8].ApplicationId == "antigravity"
-                && store.StoredPanels[2].WorkspacePath == @"C:\order\stored-4"
-                && StoredTitles(restored, 0, 12) == "1,3,4,,5,6,7,8,2,,,";
+                && StoredTitles(store, 0, 5) == "1,,3,4,5"
+                && StoredTitles(store, 5, 5) == "6,7,8,9,10"
+                && StoredTitles(store, 10, 5) == "2,,,,"
+                && store.StoredPanels[10].WorkspacePath == @"C:\order\stored-2"
+                && store.StoredPanels[10].ApplicationId == "antigravity"
+                && store.StoredPanels[4].WorkspacePath == @"C:\order\stored-5"
+                && StoredTitles(restored, 0, 15) == "1,,3,4,5,6,7,8,9,10,2,,,,";
         }, failures);
 
-        Verify("一覧で同じページの空きへ移動しても末尾が空く形に詰める", store =>
+        Verify("一覧で同じ行の空きへ移動しても他カードの位置をずらさず目的の位置へ置く", store =>
         {
-            store.ClearStoredPanel(store.StoredPanels[3]);
-            var moved = store.TryMoveStoredPanelInOverview(store.StoredPanels[0], store.StoredPanels[3], out var swapped);
+            store.ClearStoredPanel(store.StoredPanels[4]);
+            var moved = store.TryMoveStoredPanelInOverview(store.StoredPanels[0], store.StoredPanels[4], out var swapped);
             return moved && !swapped
-                && StoredTitles(store, 0, 4) == "2,3,1,"
-                && StoredTitles(store, 4, 4) == "5,6,7,8";
+                && StoredTitles(store, 0, 5) == ",2,3,4,1"
+                && StoredTitles(store, 5, 5) == "6,7,8,9,10";
         }, failures);
 
         Verify("一覧で内容のある位置へ移動すると入れ替える", store =>
         {
             var moved = store.TryMoveStoredPanelInOverview(store.StoredPanels[1], store.StoredPanels[6], out var swapped);
             return moved && swapped
-                && StoredTitles(store, 0, 8) == "1,7,3,4,5,6,2,8"
+                && StoredTitles(store, 0, 10) == "1,7,3,4,5,6,2,8,9,10"
                 && store.StoredPanels[6].WorkspacePath == @"C:\order\stored-2";
         }, failures);
 
         Verify("一覧で空の控え・同じ位置からの移動は状態を変更しない", store =>
         {
             var before = File.ReadAllText(Path.Combine(store.Config.StateDirectory, "slots.json"));
-            return !store.TryMoveStoredPanelInOverview(store.StoredPanels[8], store.StoredPanels[0], out _)
+            return !store.TryMoveStoredPanelInOverview(store.StoredPanels[10], store.StoredPanels[0], out _)
                 && !store.TryMoveStoredPanelInOverview(store.StoredPanels[0], store.StoredPanels[0], out _)
                 && !store.TryMoveStoredPanelInOverview(store.StoredPanels[0], new StoredPanelSlot(100), out _)
-                && StoredTitles(store, 0, 9) == "1,2,3,4,5,6,7,8,"
+                && StoredTitles(store, 0, 11) == "1,2,3,4,5,6,7,8,9,10,"
                 && File.ReadAllText(Path.Combine(store.Config.StateDirectory, "slots.json")) == before;
         }, failures);
 
@@ -146,7 +146,7 @@ internal static class PanelOrderTests
                 slot.Path = slot.SavedWorkspacePath = @"C:\order\" + slot.Name;
                 slot.SavedWorkspaceConfirmed = true;
             }
-            foreach (var panel in store.StoredPanels.Take(8))
+            foreach (var panel in store.StoredPanels.Take(10))
             {
                 panel.LoadFrom(panel.Label, @"C:\order\stored-" + panel.Label, "antigravity");
             }

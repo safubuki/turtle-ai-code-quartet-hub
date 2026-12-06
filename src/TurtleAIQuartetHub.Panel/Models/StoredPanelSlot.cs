@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using TurtleAIQuartetHub.Panel.Services;
 
@@ -11,6 +11,7 @@ public sealed class StoredPanelSlot : INotifyPropertyChanged
     private string _applicationId = AppConfig.VsCodeApplicationId;
     private string _applicationShortName = "VS Code";
     private bool _isOverviewSelected;
+    private bool _isDropTarget;
     private string? _gitHubResolutionFolder;
     private GitHubRepositoryResolver.Resolution _gitHubResolution;
 
@@ -116,6 +117,13 @@ public sealed class StoredPanelSlot : INotifyPropertyChanged
     {
         get => _isOverviewSelected;
         set => SetField(ref _isOverviewSelected, value);
+    }
+
+    /// <summary>ドラッグ＆ドロップの移動先候補になっているか。保存対象ではない画面上の状態。</summary>
+    public bool IsDropTarget
+    {
+        get => _isDropTarget;
+        set => SetField(ref _isDropTarget, value);
     }
 
     public void LoadFrom(string? panelTitle, string? workspacePath)
@@ -257,7 +265,7 @@ public sealed class StoredPanelPage : INotifyPropertyChanged
 
     public string Header => HasCustomHeader ? _customHeader : DefaultHeader;
 
-    /// <summary>控え一覧でのこの行（4 枚）の番号の範囲。例: 「5〜8」。</summary>
+    /// <summary>控え一覧でのこの行（5 枚）の番号の範囲。例: 「6〜10」。</summary>
     public string RowRangeText => Slots.Count == 0
         ? string.Empty
         : $"{Slots[0].Index}〜{Slots[^1].Index}";
@@ -269,7 +277,7 @@ public sealed class StoredPanelPage : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 控え一覧で、この段（4 枚の行）の上に区切り線を引くか。区切り線には CustomHeader を名前として出す（空なら線だけ）。
+    /// 控え一覧で、この段（5 枚の行）の上に区切り線を引くか。区切り線には CustomHeader を名前として出す（空なら線だけ）。
     /// </summary>
     public bool HasDivider
     {

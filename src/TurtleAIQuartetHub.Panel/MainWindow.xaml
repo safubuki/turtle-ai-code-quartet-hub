@@ -2199,6 +2199,7 @@
                       Width="62"
                       HorizontalAlignment="Right"
                       Tag="{Binding}"
+                      ToolTip="{Binding StoreSlotToolTip}"
                       Click="StoreSlotButton_Click">
                 <Button.Style>
                   <Style TargetType="Button" BasedOn="{StaticResource SlotActionButton}">
@@ -2765,6 +2766,10 @@
           <Setter TargetName="TileApplicationText" Property="Visibility" Value="Collapsed" />
           <Setter TargetName="TilePathText" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
+        <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+          <Setter TargetName="TileBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+          <Setter TargetName="TileBorder" Property="Opacity" Value="1" />
+        </DataTrigger>
         <DataTrigger Binding="{Binding IsOverviewSelected}" Value="True">
           <Setter TargetName="TileBorder" Property="Background" Value="#223027" />
           <Setter TargetName="TileBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
@@ -2777,9 +2782,9 @@
       </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- 控え一覧の 1 段（4 枚の行）。段番号の見出しは出さず、ユーザーが右クリックで引いた区切り線だけを段の上に出す。
+    <!-- 控え一覧の 1 段（5 枚の行）。段番号の見出しは出さず、ユーザーが右クリックで引いた区切り線だけを段の上に出す。
          区切り線には名前（CustomHeader）を付けられ、ダブルクリックで編集、右クリックで名前の変更・削除、
-         カードをドロップするとこの段へ移す。 -->
+         カードをドロップするとこの段（領域）へ移す。 -->
     <DataTemplate x:Key="StoredOverviewPageTemplate" DataType="{x:Type models:StoredPanelPage}">
       <Grid Margin="0,0,0,5">
         <Grid.RowDefinitions>
@@ -2822,7 +2827,7 @@
                        Fill="#4A6658" />
           </DockPanel>
         </Border>
-        <!-- メインのパネルと同じく、1 段に 4 枚（Quartet）ずつ並べる。各カードの右に 5 の間隔を取り、
+        <!-- 1 段に 5 枚ずつ並べる（5 列 × 10 行 = 50 件）。各カードの右に 5 の間隔を取り、
              最後のカードの右の 5 は一覧の右余白に含める（負の余白で打ち消すと丸めで右端が 1px 切れる）。 -->
         <ItemsControl Grid.Row="1"
                       ItemsSource="{Binding Slots}"
@@ -3088,13 +3093,16 @@
            Focusable="False"
            Opened="StoredOverviewPopup_Opened">
       <Border x:Name="StoredOverviewRoot"
-              Width="460"
+              Width="560"
               Opacity="0"
               Padding="10,6,5,6"
               Background="{StaticResource PanelBackgroundBrush}"
               BorderBrush="#3E5148"
               BorderThickness="1"
               CornerRadius="10"
+              AllowDrop="True"
+              DragOver="StoredOverviewRoot_DragOver"
+              DragLeave="StoredOverviewRoot_DragLeave"
               PreviewMouseWheel="StoredOverviewScrollViewer_PreviewMouseWheel">
         <Border.RenderTransform>
           <TranslateTransform x:Name="StoredOverviewTranslate" />
@@ -3143,7 +3151,7 @@
                           ItemTemplate="{StaticResource StoredOverviewPageTemplate}" />
           </ScrollViewer>
 
-          <!-- 縮小・極小表示では領域を前半 5 行分の高さに保ったままホイールで 1〜40 をスクロールでき、このボタンで領域自体を下に拡大／折りたたみできる。 -->
+          <!-- 縮小・極小表示では領域を前半 5 行分の高さに保ったままホイールで 1〜50 をスクロールでき、このボタンで領域自体を下に拡大／折りたたみできる。 -->
           <Button x:Name="StoredOverviewMoreButton"
                   Grid.Row="2"
                   Visibility="Collapsed"
@@ -4526,7 +4534,7 @@
                     <TextBlock Text="控えの区切り線の名前"
                                FontWeight="SemiBold"
                                Foreground="{StaticResource TextBrush}" />
-                    <TextBlock Text="控え一覧の各行（4 枚ずつ）の上に引く区切り線の名前です。名前を付けるとその行の上に区切り線が引かれます。一覧の区切り線をダブルクリックしても変更できます。"
+                    <TextBlock Text="控え一覧の各行（5 枚ずつ）の上に引く区切り線の名前です。名前を付けるとその行の上に区切り線が引かれます。一覧の区切り線をダブルクリックしても変更できます。"
                                Foreground="{StaticResource MutedTextBrush}"
                                FontSize="10"
                                TextWrapping="Wrap"

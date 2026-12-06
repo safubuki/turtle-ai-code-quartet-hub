@@ -151,7 +151,7 @@ public partial class MainWindow
         menu.IsOpen = true;
     }
 
-    // 区切り線は「段（4 枚の行）の上」に引く。カードからは自分の行の上、区切り線からはその線を操作する。
+    // 区切り線は「段（5 枚の行）の上」に引く。カードからは自分の行の上、区切り線からはその線を操作する。
     private void AddStoredDividerMenuItems(ContextMenu menu, StoredPanelPage row, bool fromDivider)
     {
         if (!row.HasDivider)

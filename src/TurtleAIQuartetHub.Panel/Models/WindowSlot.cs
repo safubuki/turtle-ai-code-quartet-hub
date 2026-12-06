@@ -43,6 +43,9 @@ public sealed class WindowSlot : INotifyPropertyChanged
     private GitHubRepositoryResolver.Resolution _gitHubResolution;
     private Brush _displayBrush = DefaultDisplayBrush;
     private VscodeLayoutPreference _preferredLayout = VscodeLayoutPreference.Empty;
+    private int? _returnStoredIndex;
+    private string _returnSectionHeader = string.Empty;
+    private int? _returnSectionStartPageIndex;
 
     // 既定（ベースディスプレイ）の色。テーマのアクセント緑に合わせる。
     private static readonly Brush DefaultDisplayBrush = CreateFrozenBrush("#45D483");
@@ -805,6 +808,93 @@ public sealed class WindowSlot : INotifyPropertyChanged
         SavedWorkspacePath = string.Empty;
         SavedWorkspaceConfirmed = false;
         CurrentWorkspacePath = string.Empty;
+        ClearStoredReturnTarget();
+    }
+
+    /// <summary>控えから呼び出されたときの元の控え番号（1〜50）。未記憶なら null。</summary>
+    public int? ReturnStoredIndex
+    {
+        get => _returnStoredIndex;
+        set
+        {
+            var normalized = value is > 0 ? value : null;
+            if (SetField(ref _returnStoredIndex, normalized))
+            {
+                OnPropertyChanged(nameof(HasStoredReturnTarget));
+                OnPropertyChanged(nameof(StoreSlotToolTip));
+            }
+        }
+    }
+
+    /// <summary>控えから呼び出されたときに属していた区切り領域の名前。名前なし・未記憶なら空文字。</summary>
+    public string ReturnSectionHeader
+    {
+        get => _returnSectionHeader;
+        set
+        {
+            var normalized = (value ?? string.Empty).Trim();
+            if (SetField(ref _returnSectionHeader, normalized))
+            {
+                OnPropertyChanged(nameof(HasStoredReturnTarget));
+                OnPropertyChanged(nameof(StoreSlotToolTip));
+            }
+        }
+    }
+
+    /// <summary>控えから呼び出されたときに属していた区切り領域の先頭行番号（1〜10）。未記憶なら null。</summary>
+    public int? ReturnSectionStartPageIndex
+    {
+        get => _returnSectionStartPageIndex;
+        set
+        {
+            var normalized = value is > 0 ? value : null;
+            if (SetField(ref _returnSectionStartPageIndex, normalized))
+            {
+                OnPropertyChanged(nameof(HasStoredReturnTarget));
+                OnPropertyChanged(nameof(StoreSlotToolTip));
+            }
+        }
+    }
+
+    public bool HasStoredReturnTarget =>
+        _returnStoredIndex.HasValue
+        || !string.IsNullOrEmpty(_returnSectionHeader)
+        || _returnSectionStartPageIndex.HasValue;
+
+    public string StoreSlotToolTip
+    {
+        get
+        {
+            if (!HasStoredReturnTarget)
+            {
+                return "ウィンドウを閉じて、このパネルの内容を控えに移します。";
+            }
+
+            if (!string.IsNullOrEmpty(_returnSectionHeader))
+            {
+                return _returnStoredIndex is { } index
+                    ? $"ウィンドウを閉じて控えへ移します（戻り先: 「{_returnSectionHeader}」の {index} 番付近）。"
+                    : $"ウィンドウを閉じて控えへ移します（戻り先: 「{_returnSectionHeader}」領域）。";
+            }
+
+            return _returnStoredIndex is { } storedIndex
+                ? $"ウィンドウを閉じて控えへ移します（戻り先: 控え {storedIndex} 番付近）。"
+                : "ウィンドウを閉じて、元の控え領域へ移します。";
+        }
+    }
+
+    public void SetStoredReturnTarget(int? storedIndex, string? sectionHeader, int? sectionStartPageIndex)
+    {
+        ReturnStoredIndex = storedIndex;
+        ReturnSectionHeader = sectionHeader ?? string.Empty;
+        ReturnSectionStartPageIndex = sectionStartPageIndex;
+    }
+
+    public void ClearStoredReturnTarget()
+    {
+        ReturnStoredIndex = null;
+        ReturnSectionHeader = string.Empty;
+        ReturnSectionStartPageIndex = null;
     }
 
     private string GetDefaultPanelTitle()
