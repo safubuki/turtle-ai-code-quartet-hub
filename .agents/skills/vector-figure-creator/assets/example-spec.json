@@ -1,0 +1,97 @@
+{
+  "id_prefix": "sample-loop",
+  "width": 960,
+  "height": 480,
+  "theme": "cyan",
+  "title": "小さく試して、自動で守る 4 ステップ",
+  "aria_label": "作る、試す、確認する、仕組みにするの4つの段階が正円の輪になってつながり、中央のアプリ品質が安定していく流れ。静止画と十分な余白ですっきり示す。",
+  "motion": false,
+  "elements": [
+    {
+      "type": "ring_track",
+      "cx": 480,
+      "cy": 264,
+      "r": 134,
+      "arrows": 4,
+      "start_angle": -90
+    },
+    {
+      "type": "icon",
+      "name": "robot",
+      "x": 480,
+      "y": 248,
+      "scale": 1.1
+    },
+    {
+      "type": "label",
+      "x": 480,
+      "y": 296,
+      "text": "品質を保つ",
+      "size": 12.5,
+      "tone": "accent"
+    },
+    {
+      "type": "node",
+      "shape": "circle",
+      "x": 480,
+      "y": 130,
+      "r": 40,
+      "icon": "laptop",
+      "tone": "secondary",
+      "label": "① 作る",
+      "label_pos": "top",
+      "badge": "人",
+      "badge_tone": "human"
+    },
+    {
+      "type": "node",
+      "shape": "circle",
+      "x": 614,
+      "y": 264,
+      "r": 40,
+      "icon": "flask",
+      "tone": "accent",
+      "label": "② 試す",
+      "label_pos": "right",
+      "badge": "自動",
+      "badge_tone": "accent"
+    },
+    {
+      "type": "node",
+      "shape": "circle",
+      "x": 480,
+      "y": 398,
+      "r": 40,
+      "icon": "magnifier",
+      "tone": "secondary",
+      "label": "③ 確かめる",
+      "label_pos": "bottom",
+      "badge": "人",
+      "badge_tone": "human"
+    },
+    {
+      "type": "node",
+      "shape": "circle",
+      "x": 346,
+      "y": 264,
+      "r": 40,
+      "icon": "shield",
+      "tone": "accent",
+      "label": "④ 仕組みにする",
+      "label_pos": "left",
+      "badge": "自動",
+      "badge_tone": "accent"
+    },
+    {
+      "type": "legend",
+      "x": 756,
+      "y": 416,
+      "direction": "vertical",
+      "step": 26,
+      "items": [
+        { "badge": "自動", "tone": "accent", "label": "機械に任せる" },
+        { "badge": "人", "tone": "human", "label": "人が決める" }
+      ]
+    }
+  ]
+}
