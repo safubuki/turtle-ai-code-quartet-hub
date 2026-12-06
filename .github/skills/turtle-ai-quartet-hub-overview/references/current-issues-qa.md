@@ -28,7 +28,7 @@
 - `vscode-remote://ssh-remote+...` や `ssh://...` など SSH / remote ワークスペースでは、フォルダアイコンボタンがグレーアウトし、Explorer 起動を行わないこと。
 - 実行中スロットのアクションボタンが `閉じる` と表示されること。
 - タイトルバーの `?` ヘルプに CLI インストールコマンドと承認確認を減らす起動オプション例が表示されること。Claude Code は公式インストーラの PowerShell / CMD コマンドと npm コマンドを表示し、Grok Build CLI は Git Bash/WSL と PowerShell + Git Bash のインストールコマンド、および `grok --always-approve` を表示すること。
-- `?` ヘルプの各セクションに枠があり、説明文とコマンドを選択コピーできること。
+- `?` ヘルプの各セクションに枠があり、説明文とコマンドを選択コピーできること。インストール方法が複数ある CLI には「どちらか／どれか 1 つを実行」の見出しと「または」の区切りがあること。
 - タイトルバーの `?` 左に歯車設定があり、VS Code / Antigravity IDE / Codex / Claude / Copilot / Grok / Antigravity CLI / Codex Windows / ChatGPT Windows / Claude Windows / Antigravity2 Windows の起動コマンドを確認・編集・保存・再検出できること。
 - 旧 `gemini` が保存済み ApplicationId に残っていても `antigravity-cli` へ移行され、公式コマンド `agy` を起動すること。
 - Antigravity CLI が PATH に反映されていない環境でも、公式インストール先 `%LOCALAPPDATA%\agy\bin` から検出・起動できること。

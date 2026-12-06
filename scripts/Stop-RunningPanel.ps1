@@ -235,9 +235,8 @@ function Invoke-StopRunningPanel {
     $gracefulCount = 0
     $terminatedCount = 0
 
-    if ($processes.Count -eq 0) {
-        Write-Host "[INFO] No running $ProcessName process found."
-    } else {
+    # Nothing to report when the app is not running; only announce when it is actually stopped.
+    if ($processes.Count -gt 0) {
         $targetIds = @($processes | ForEach-Object { $_.Id })
         Write-Host "[INFO] Found running $ProcessName process(es): $($targetIds -join ', '). Stopping before publish..."
 

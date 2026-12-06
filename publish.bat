@@ -1,6 +1,8 @@
 @echo off
 setlocal
 
+rem shift also shifts %0, so remember this script's folder before reading the options.
+set "SCRIPT_DIR=%~dp0"
 set "NO_PAUSE="
 set "SIGN_RELEASE="
 :parse_args
@@ -19,10 +21,10 @@ echo [ERROR] Unsupported publish option.
 exit /b 2
 :args_done
 
-pushd "%~dp0"
+pushd "%SCRIPT_DIR%"
 if errorlevel 1 (
     echo [ERROR] Could not open the repository directory.
-    if not defined NO_PAUSE pause
+    call :pause_if_window_closes
     exit /b 1
 )
 
@@ -48,7 +50,6 @@ if defined SIGN_RELEASE (
     )
 )
 
-echo Checking for running TurtleAIQuartetHub processes...
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "scripts\Stop-RunningPanel.ps1" -OutputExecutablePath "%OUTPUT%\TurtleAIQuartetHub.exe"
 if errorlevel 1 (
     echo [ERROR] Could not stop the running TurtleAIQuartetHub application.
@@ -139,25 +140,33 @@ if defined SIGN_RELEASE (
         goto :failed
     )
 ) else (
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "scripts\Test-LaunchBlockers.ps1" -ExecutablePath "%OUTPUT%\TurtleAIQuartetHub.exe"
-    if errorlevel 1 echo [WARN] Could not check the signature and launch blockers. Check them before distribution.
+    rem Shows the Windows settings and remedies only when something on this PC would block the exe.
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "scripts\Test-LaunchBlockers.ps1" -ExecutablePath "%OUTPUT%\TurtleAIQuartetHub.exe" -OnlyWhenBlocked
+    if errorlevel 1 echo [WARN] Could not check for Windows settings that block the app.
 )
 
 echo.
 if defined SIGN_RELEASE (
     echo [SUCCESS] Signed release publish completed.
 ) else (
-    echo [SUCCESS] Publish completed. Review the signature status above before distribution.
+    echo [SUCCESS] Publish completed.
 )
 echo Executable: "%OUTPUT%\TurtleAIQuartetHub.exe"
-echo Distribute the contents of "%OUTPUT%" together.
 echo.
 popd
-if not defined NO_PAUSE pause
+call :pause_if_window_closes
 exit /b 0
 
 :failed
 echo.
 popd
-if not defined NO_PAUSE pause
+call :pause_if_window_closes
 exit /b 1
+
+:pause_if_window_closes
+rem Wait for a key only when this window closes by itself at the end, such as after a
+rem double-click in Explorer. When run from PowerShell, cmd, or another shell, the output stays there.
+if defined NO_PAUSE exit /b 0
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%scripts\Test-StartedFromShell.ps1" >nul 2>&1
+if errorlevel 1 pause
+exit /b 0
