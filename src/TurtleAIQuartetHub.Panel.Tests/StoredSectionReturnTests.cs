@@ -6,7 +6,7 @@ using TurtleAIQuartetHub.Panel.Services;
 
 internal static class StoredSectionReturnTests
 {
-    public const int Count = 14;
+    public const int Count = 20;
 
     public static void Run(List<string> failures)
     {
@@ -354,6 +354,182 @@ internal static class StoredSectionReturnTests
                 && setDropBody.Contains("ClearAllCardDragDropHighlights();", StringComparison.Ordinal)
                 && !mainCs.Contains("SetStoredOverviewTileDropHighlight", StringComparison.Ordinal)
                 && !mainCs.Contains("new Rect(element.RenderSize).Contains(", StringComparison.Ordinal);
+        }, failures);
+
+        Verify("表に出した控えの元の位置が予約状態になり、再起動・スロット入替・控え復帰に連動する", (store, stateDir) =>
+        {
+            store.RenameStoredPanelPage(store.StoredPanelPages[0], "メイン開発アプリ");
+            var home = store.StoredPanels[0]; // 1 番
+            home.LoadFrom("CodeHub", @"C:\work\codehub", "vscode");
+
+            var slotD = store.Slots[3];
+            slotD.ClearAssignedPanel();
+            store.TryShowStoredPanel(home, slotD, out _);
+
+            var reservedOnD = home.IsReserved
+                && home.ReservedBySlotName == "D"
+                && home.ReservedProjectTitle == "CodeHub"
+                && home.ReservedBadgeText == "D で表示中"
+                && home.OverviewDisplayTitle == "CodeHub";
+
+            // 再起動後も予約状態が復元される
+            var restarted = new StatusStore(store.Config);
+            var restoredReserved = restarted.StoredPanels[0].IsReserved
+                && restarted.StoredPanels[0].ReservedBySlotName == "D"
+                && restarted.StoredPanels[0].ReservedProjectTitle == "CodeHub";
+
+            // スロット D と A を入れ替えると予約主が A へ追従する
+            restarted.SwapSlotContents(restarted.Slots[3], restarted.Slots[0]);
+            var followedSwap = restarted.StoredPanels[0].IsReserved
+                && restarted.StoredPanels[0].ReservedBySlotName == "A";
+
+            // スロット A を控えへ戻すと 1 番に戻って予約が解除される
+            var storedBack = restarted.TryStoreSlotInBack(restarted.Slots[0], out var returnedSlot);
+            var clearedAfterReturn = storedBack
+                && returnedSlot is not null
+                && returnedSlot.Index == 1
+                && !restarted.StoredPanels[0].IsReserved
+                && restarted.StoredPanels[0].PanelTitle == "CodeHub";
+
+            return reservedOnD && restoredReserved && followedSwap && clearedAfterReturn;
+        }, failures);
+
+        Verify("未記憶スロットを控え移動するとき、先頭の予約席を避けて純粋な空きへ入る", (store, stateDir) =>
+        {
+            // 1 番をスロット D が予約中、2 番は埋まり、3 番が純粋な空き
+            store.StoredPanels[0].LoadFrom("ReservedProj", @"C:\work\reserved", "vscode");
+            store.StoredPanels[1].LoadFrom("FixedProj", @"C:\work\fixed", "vscode");
+
+            var slotD = store.Slots[3];
+            slotD.ClearAssignedPanel();
+            store.TryShowStoredPanel(store.StoredPanels[0], slotD, out _);
+
+            var slotB = store.Slots[1];
+            slotB.ClearAssignedPanel();
+            slotB.PanelTitle = "NewProj";
+            slotB.Path = slotB.SavedWorkspacePath = @"C:\work\new";
+            slotB.SavedWorkspaceConfirmed = true;
+
+            var storedOk = store.TryStoreSlotInBack(slotB, out var placed);
+            return storedOk
+                && placed is not null
+                && placed.Index == 3
+                && placed.PanelTitle == "NewProj"
+                && store.StoredPanels[0].IsReserved
+                && store.StoredPanels[0].ReservedBySlotName == "D";
+        }, failures);
+
+        Verify("同カテゴリー内で元の席を失ったプロジェクトを戻すとき、他人の予約席を避けてカテゴリー内の純粋な空きへ入る", (store, stateDir) =>
+        {
+            // 行 1〜2（1〜10）を「メイン開発アプリ」にする
+            store.RenameStoredPanelPage(store.StoredPanelPages[0], "メイン開発アプリ");
+            store.RenameStoredPanelPage(store.StoredPanelPages[2], "クリエイティブ");
+
+            // 1 番をスロット D へ、2 番をスロット B へ出す
+            store.StoredPanels[0].LoadFrom("ProjD", @"C:\work\d", "vscode");
+            store.StoredPanels[1].LoadFrom("ProjB", @"C:\work\b", "vscode");
+            var slotD = store.Slots[3];
+            var slotB = store.Slots[1];
+            slotD.ClearAssignedPanel();
+            slotB.ClearAssignedPanel();
+            store.TryShowStoredPanel(store.StoredPanels[0], slotD, out _);
+            store.TryShowStoredPanel(store.StoredPanels[1], slotB, out _);
+
+            // 2 番が別カードで埋まり、3 番が純粋な空き、1 番は D の予約席
+            store.StoredPanels[1].LoadFrom("Blocker", @"C:\work\blocker", "vscode");
+
+            var storedBack = store.TryStoreSlotInBack(slotB, out var placed);
+            return storedBack
+                && placed is not null
+                && placed.Index == 3
+                && placed.PanelTitle == "ProjB"
+                && store.StoredPanels[0].IsReserved
+                && store.StoredPanels[0].ReservedBySlotName == "D";
+        }, failures);
+
+        Verify("予約席へ別カードをドラッグ移動して埋めると、元の持ち主は同じカテゴリー内の純粋な空きへ戻る", (store, stateDir) =>
+        {
+            // 行 1〜2（1〜10）を「メイン開発アプリ」、行 3〜（11〜50）を「クリエイティブ」
+            store.RenameStoredPanelPage(store.StoredPanelPages[0], "メイン開発アプリ");
+            store.RenameStoredPanelPage(store.StoredPanelPages[2], "クリエイティブ");
+
+            // 1 番（D）、7 番（B）を表へ出して予約状態にし、2〜6 番は埋めて 8 番を純粋な空きにする
+            store.StoredPanels[0].LoadFrom("CodeHub", @"C:\work\codehub", "vscode");
+            store.StoredPanels[6].LoadFrom("FleetSim", @"C:\work\fleetsim", "vscode");
+            for (var i = 1; i <= 5; i++)
+            {
+                store.StoredPanels[i].LoadFrom($"App{i + 1}", $@"C:\work\app-{i + 1}", "vscode");
+            }
+            store.StoredPanels[14].LoadFrom("VoiceApp", @"C:\work\voice", "vscode"); // 15 番
+
+            var slotD = store.Slots[3];
+            var slotB = store.Slots[1];
+            slotD.ClearAssignedPanel();
+            slotB.ClearAssignedPanel();
+            store.TryShowStoredPanel(store.StoredPanels[0], slotD, out _);
+            store.TryShowStoredPanel(store.StoredPanels[6], slotB, out _);
+
+            // 15 番を予約席の 1 番へ明示的に移動して埋める
+            var moved = store.TryMoveStoredPanelInOverview(store.StoredPanels[14], store.StoredPanels[0], out var swapped);
+            var afterMove = moved && !swapped
+                && store.StoredPanels[0].PanelTitle == "VoiceApp"
+                && !store.StoredPanels[0].IsReserved
+                && slotD.ReturnStoredIndex is null
+                && slotD.ReturnSectionHeader == "メイン開発アプリ";
+
+            // スロット D を控えに戻すと、7 番（B の予約席）を避けて同じカテゴリー内の 8 番へ戻る
+            var storedBack = store.TryStoreSlotInBack(slotD, out var placedD);
+            var returnedToCategory = storedBack
+                && placedD is not null
+                && placedD.Index == 8
+                && placedD.PanelTitle == "CodeHub"
+                && store.StoredPanels[6].IsReserved
+                && store.StoredPanels[6].ReservedBySlotName == "B";
+
+            return afterMove && returnedToCategory;
+        }, failures);
+
+        Verify("区切り線へのドロップでも予約席を避けて純粋な空きへ入る", (store, stateDir) =>
+        {
+            store.RenameStoredPanelPage(store.StoredPanelPages[3], "仕事"); // 行 4〜10（16〜50）
+            store.StoredPanels[15].LoadFrom("ReservedWork", @"C:\work\res", "vscode"); // 16 番
+            var slotA = store.Slots[0];
+            slotA.ClearAssignedPanel();
+            store.TryShowStoredPanel(store.StoredPanels[15], slotA, out _);
+
+            var incoming = store.StoredPanels[0];
+            incoming.LoadFrom("Incoming", @"C:\work\in", "vscode");
+
+            var moved = store.TryMoveStoredPanelToPage(incoming, store.StoredPanelPages[3], out var target, out var swapped);
+            return moved && !swapped
+                && target is not null
+                && target.Index == 17
+                && target.PanelTitle == "Incoming"
+                && store.StoredPanels[15].IsReserved;
+        }, failures);
+
+        Verify("予約の解除で予約表示だけが外れカテゴリー記憶は残ること・予約確認UI構成が正しいこと", (store, stateDir) =>
+        {
+            store.RenameStoredPanelPage(store.StoredPanelPages[0], "メイン開発アプリ");
+            store.StoredPanels[0].LoadFrom("CodeHub", @"C:\work\codehub", "vscode");
+            var slotD = store.Slots[3];
+            slotD.ClearAssignedPanel();
+            store.TryShowStoredPanel(store.StoredPanels[0], slotD, out _);
+
+            var released = store.ReleaseStoredSlotReservation(store.StoredPanels[0]);
+            var repoRoot = FindRepoRoot();
+            var mainXaml = File.ReadAllText(Path.Combine(repoRoot, "src", "TurtleAIQuartetHub.Panel", "MainWindow.xaml"));
+            var mainCs = File.ReadAllText(Path.Combine(repoRoot, "src", "TurtleAIQuartetHub.Panel", "MainWindow.xaml.cs"));
+
+            return released
+                && !store.StoredPanels[0].IsReserved
+                && slotD.ReturnStoredIndex is null
+                && slotD.ReturnSectionHeader == "メイン開発アプリ"
+                && mainXaml.Contains("x:Name=\"ReservedDashRect\"", StringComparison.Ordinal)
+                && mainXaml.Contains("Binding=\"{Binding IsReserved}\" Value=\"True\"", StringComparison.Ordinal)
+                && mainXaml.Contains("x:Name=\"ReservedSlotConfirmOverlay\"", StringComparison.Ordinal)
+                && mainCs.Contains("if (targetPanel.IsReserved)", StringComparison.Ordinal)
+                && mainCs.Contains("ShowReservedSlotConfirmDialogForMove(sourcePanel, targetPanel);", StringComparison.Ordinal);
         }, failures);
     }
 

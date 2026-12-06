@@ -2667,87 +2667,110 @@
          カードを選ぶと本体のスロットが「ここに表示」に変わり、押したスロットへ配置する（スロットへのドロップでも可）。
          数を多く並べられるよう低めにし、名前は最大 2 行まで折り返す。名前はダブルクリックで編集できる。 -->
     <DataTemplate x:Key="StoredOverviewTileTemplate" DataType="{x:Type models:StoredPanelSlot}">
-      <Border x:Name="TileBorder"
-              MinHeight="50"
-              Padding="6,3,7,3"
-              CornerRadius="7"
-              Background="{StaticResource SurfaceAltBrush}"
-              BorderBrush="{StaticResource BorderBrushSoft}"
-              BorderThickness="1"
-              Cursor="Hand"
-              Tag="{Binding}"
-              PreviewMouseLeftButtonDown="StoredPanelCard_PreviewMouseLeftButtonDown"
-              PreviewMouseMove="StoredPanelCard_PreviewMouseMove"
-              PreviewMouseRightButtonUp="StoredPanelCard_PreviewMouseRightButtonUp"
-              MouseLeftButtonDown="StoredOverviewTile_MouseLeftButtonDown"
-              MouseLeftButtonUp="StoredOverviewTile_MouseLeftButtonUp"
-              AllowDrop="True"
-              PreviewDragEnter="StoredOverviewTile_DragEnter"
-              PreviewDragLeave="StoredOverviewTile_DragLeave"
-              PreviewDragOver="StoredOverviewTile_DragOver"
-              PreviewDrop="StoredOverviewTile_Drop">
-        <Border.ToolTip>
-          <TextBlock>
-            <Run Text="{Binding DisplayTitle, Mode=OneWay}" FontWeight="SemiBold" />
-            <LineBreak />
-            <Run Text="{Binding WorkspacePath, Mode=OneWay}" />
-            <LineBreak />
-            <Run Text="{Binding ApplicationShortName, Mode=OneWay}" />
-          </TextBlock>
-        </Border.ToolTip>
-        <Grid>
-          <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-          </Grid.RowDefinitions>
-          <!-- 名前は最大 2 行で折り返す。変更はダブルクリック（または右クリックの「名前を編集」）で本体パネルの入力ダイアログから行う
-               （一覧は別ウィンドウのポップアップなので、ここに入力欄を置くとキー入力や IME の位置が不安定になる）。 -->
-          <TextBlock x:Name="TileTitleText"
-                     Text="{Binding DisplayTitle}"
-                     Foreground="{StaticResource TextBrush}"
-                     FontSize="12.5"
-                     FontWeight="SemiBold"
-                     LineHeight="15"
-                     LineStackingStrategy="BlockLineHeight"
-                     MaxHeight="30"
-                     TextWrapping="Wrap"
-                     TextTrimming="CharacterEllipsis"
-                     VerticalAlignment="Top" />
-          <!-- 下段は番号・フォルダ名・アプリ名を、カードの幅を超えて要求しない Grid に並べる
-               （DockPanel だと狭い環境で幅を要求し、4 列の格子ごと横に膨らんで右端の列が切れる）。 -->
-          <Grid x:Name="TileFooter" Grid.Row="1">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Label}"
-                       Margin="0,0,5,0"
-                       Foreground="{StaticResource AccentBrush}"
-                       FontSize="10.5"
+      <Grid>
+        <Border x:Name="TileBorder"
+                MinHeight="50"
+                Padding="6,3,7,3"
+                CornerRadius="7"
+                Background="{StaticResource SurfaceAltBrush}"
+                BorderBrush="{StaticResource BorderBrushSoft}"
+                BorderThickness="1"
+                Cursor="Hand"
+                Tag="{Binding}"
+                PreviewMouseLeftButtonDown="StoredPanelCard_PreviewMouseLeftButtonDown"
+                PreviewMouseMove="StoredPanelCard_PreviewMouseMove"
+                PreviewMouseRightButtonUp="StoredPanelCard_PreviewMouseRightButtonUp"
+                MouseLeftButtonDown="StoredOverviewTile_MouseLeftButtonDown"
+                MouseLeftButtonUp="StoredOverviewTile_MouseLeftButtonUp"
+                AllowDrop="True"
+                PreviewDragEnter="StoredOverviewTile_DragEnter"
+                PreviewDragLeave="StoredOverviewTile_DragLeave"
+                PreviewDragOver="StoredOverviewTile_DragOver"
+                PreviewDrop="StoredOverviewTile_Drop">
+          <Border.ToolTip>
+            <TextBlock>
+              <Run Text="{Binding DisplayTitle, Mode=OneWay}" FontWeight="SemiBold" />
+              <LineBreak />
+              <Run Text="{Binding WorkspacePath, Mode=OneWay}" />
+              <LineBreak />
+              <Run Text="{Binding ApplicationShortName, Mode=OneWay}" />
+            </TextBlock>
+          </Border.ToolTip>
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <!-- 名前は最大 2 行で折り返す。変更はダブルクリック（または右クリックの「名前を編集」）で本体パネルの入力ダイアログから行う
+                 （一覧は別ウィンドウのポップアップなので、ここに入力欄を置くとキー入力や IME の位置が不安定になる）。 -->
+            <TextBlock x:Name="TileTitleText"
+                       Text="{Binding OverviewDisplayTitle}"
+                       Foreground="{StaticResource TextBrush}"
+                       FontSize="12.5"
                        FontWeight="SemiBold"
-                       VerticalAlignment="Center"
-                       Typography.NumeralAlignment="Tabular" />
-            <!-- ほとんどが VS Code なので、それ以外のアプリのときだけ名前を出す。 -->
-            <TextBlock x:Name="TileApplicationText"
-                       Grid.Column="2"
-                       Text="{Binding ApplicationShortName}"
-                       Margin="4,0,0,0"
-                       MaxWidth="52"
-                       Foreground="#B9A2D6"
-                       FontSize="10"
-                       VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="TilePathText"
-                       Grid.Column="1"
-                       Text="{Binding ShortPath}"
-                       Foreground="{StaticResource MutedTextBrush}"
-                       FontSize="10.5"
-                       VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" />
+                       LineHeight="15"
+                       LineStackingStrategy="BlockLineHeight"
+                       MaxHeight="30"
+                       TextWrapping="Wrap"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Top" />
+            <!-- 下段は番号・フォルダ名・アプリ名を、カードの幅を超えて要求しない Grid に並べる
+                 （DockPanel だと狭い環境で幅を要求し、格子ごと横に膨らんで右端の列が切れる）。 -->
+            <Grid x:Name="TileFooter" Grid.Row="1">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding Label}"
+                         Margin="0,0,5,0"
+                         Foreground="{StaticResource AccentBrush}"
+                         FontSize="10.5"
+                         FontWeight="SemiBold"
+                         VerticalAlignment="Center"
+                         Typography.NumeralAlignment="Tabular" />
+              <!-- ほとんどが VS Code なので、それ以外のアプリのときだけ名前を出す。 -->
+              <TextBlock x:Name="TileApplicationText"
+                         Grid.Column="2"
+                         Text="{Binding ApplicationShortName}"
+                         Margin="4,0,0,0"
+                         MaxWidth="52"
+                         Foreground="#B9A2D6"
+                         FontSize="10"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="TilePathText"
+                         Grid.Column="1"
+                         Text="{Binding ShortPath}"
+                         Foreground="{StaticResource MutedTextBrush}"
+                         FontSize="10.5"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <!-- メインパネルで表示中のプロジェクトの元の席（予約中）を示すバッジ。 -->
+              <TextBlock x:Name="TileReservedText"
+                         Grid.Column="1"
+                         Grid.ColumnSpan="2"
+                         Text="{Binding ReservedBadgeText}"
+                         Visibility="Collapsed"
+                         Foreground="#6BD49A"
+                         FontSize="10"
+                         FontWeight="SemiBold"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+            </Grid>
           </Grid>
-        </Grid>
-      </Border>
+        </Border>
+        <!-- 予約中の空きタイルに重ねる破線枠（実体カードとひと目で見分けられるようにする）。 -->
+        <Rectangle x:Name="ReservedDashRect"
+                   RadiusX="7"
+                   RadiusY="7"
+                   Stroke="#45D483"
+                   StrokeThickness="1"
+                   StrokeDashArray="3 2"
+                   Opacity="0.55"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed" />
+      </Grid>
       <DataTemplate.Triggers>
         <Trigger SourceName="TileBorder" Property="IsMouseOver" Value="True">
           <Setter TargetName="TileBorder" Property="Background" Value="#202A25" />
@@ -2760,15 +2783,25 @@
           <Setter TargetName="TileBorder" Property="Opacity" Value="0.38" />
           <Setter TargetName="TileBorder" Property="Background" Value="Transparent" />
           <Setter TargetName="TileBorder" Property="Cursor" Value="Arrow" />
-          <Setter TargetName="TileBorder" Property="ToolTip" Value="空き（右クリックでフォルダを登録）" />
+          <Setter TargetName="TileBorder" Property="ToolTip" Value="{Binding OverviewToolTip}" />
           <Setter TargetName="TileTitleText" Property="Foreground" Value="{StaticResource MutedTextBrush}" />
           <Setter TargetName="TileTitleText" Property="FontWeight" Value="Normal" />
           <Setter TargetName="TileApplicationText" Property="Visibility" Value="Collapsed" />
           <Setter TargetName="TilePathText" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
+        <DataTrigger Binding="{Binding IsReserved}" Value="True">
+          <Setter TargetName="TileBorder" Property="Opacity" Value="0.80" />
+          <Setter TargetName="TileBorder" Property="Background" Value="#13211A" />
+          <Setter TargetName="TileBorder" Property="BorderBrush" Value="Transparent" />
+          <Setter TargetName="TileTitleText" Property="Foreground" Value="#A8C4B4" />
+          <Setter TargetName="TileTitleText" Property="FontWeight" Value="Normal" />
+          <Setter TargetName="TileReservedText" Property="Visibility" Value="Visible" />
+          <Setter TargetName="ReservedDashRect" Property="Visibility" Value="Visible" />
+        </DataTrigger>
         <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
           <Setter TargetName="TileBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
           <Setter TargetName="TileBorder" Property="Opacity" Value="1" />
+          <Setter TargetName="ReservedDashRect" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
         <DataTrigger Binding="{Binding IsOverviewSelected}" Value="True">
           <Setter TargetName="TileBorder" Property="Background" Value="#223027" />
@@ -4789,6 +4822,73 @@
                      FontSize="10.5"
                      TextTrimming="CharacterEllipsis"
                      Text="Enter で変更・Esc で取消" />
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- 予約中の控えタイルへドラッグ移動／フォルダ登録しようとしたときの確認オーバーレイ。
+         縮小表示（403×145）にも収まるコンパクトなカードにする。 -->
+    <Border x:Name="ReservedSlotConfirmOverlay"
+            Grid.RowSpan="5"
+            Visibility="Collapsed"
+            Background="#B0090B0A"
+            Panel.ZIndex="28"
+            MouseLeftButtonDown="ReservedSlotConfirmOverlay_MouseLeftButtonDown">
+      <Border x:Name="ReservedSlotConfirmCard"
+              MaxWidth="420"
+              Margin="12,6"
+              Padding="12,9,12,9"
+              HorizontalAlignment="Stretch"
+              VerticalAlignment="Center"
+              Background="{StaticResource SurfaceBrush}"
+              BorderBrush="#B9903E"
+              BorderThickness="1"
+              CornerRadius="10"
+              MouseLeftButtonDown="ReservedSlotConfirmCard_MouseLeftButtonDown">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE7BA;"
+                       FontFamily="Segoe MDL2 Assets"
+                       FontSize="13"
+                       Foreground="#E8C268"
+                       VerticalAlignment="Center"
+                       Margin="0,0,7,0" />
+            <TextBlock x:Name="ReservedSlotConfirmTitleText"
+                       Text="予約中の位置へ移動しますか？"
+                       VerticalAlignment="Center"
+                       Foreground="{StaticResource TextBrush}"
+                       FontSize="13"
+                       FontWeight="SemiBold" />
+          </StackPanel>
+          <TextBlock x:Name="ReservedSlotConfirmMessageText"
+                     Margin="0,5,0,0"
+                     Foreground="{StaticResource TextBrush}"
+                     FontSize="11.5"
+                     TextWrapping="Wrap" />
+          <TextBlock x:Name="ReservedSlotConfirmSubText"
+                     Margin="0,3,0,0"
+                     Foreground="{StaticResource MutedTextBrush}"
+                     FontSize="10.5"
+                     TextWrapping="Wrap" />
+          <StackPanel Margin="0,8,0,0"
+                      Orientation="Horizontal"
+                      HorizontalAlignment="Right">
+            <Button x:Name="CancelReservedSlotConfirmButton"
+                    Content="キャンセル"
+                    Height="26"
+                    MinHeight="0"
+                    Padding="10,0"
+                    Margin="0,0,6,0"
+                    Click="CancelReservedSlotConfirmButton_Click"
+                    Style="{StaticResource BarButton}" />
+            <Button x:Name="ConfirmReservedSlotConfirmButton"
+                    Content="ここへ移動する"
+                    Height="26"
+                    MinHeight="0"
+                    Padding="10,0"
+                    Click="ConfirmReservedSlotConfirmButton_Click"
+                    Style="{StaticResource StoredOverviewToggleButtonStyle}" />
+          </StackPanel>
         </StackPanel>
       </Border>
     </Border>

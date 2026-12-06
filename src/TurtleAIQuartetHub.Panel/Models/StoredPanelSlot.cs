@@ -12,6 +12,8 @@ public sealed class StoredPanelSlot : INotifyPropertyChanged
     private string _applicationShortName = "VS Code";
     private bool _isOverviewSelected;
     private bool _isDropTarget;
+    private string _reservedBySlotName = string.Empty;
+    private string _reservedProjectTitle = string.Empty;
     private string? _gitHubResolutionFolder;
     private GitHubRepositoryResolver.Resolution _gitHubResolution;
 
@@ -34,7 +36,11 @@ public sealed class StoredPanelSlot : INotifyPropertyChanged
             if (SetField(ref _panelTitle, value ?? string.Empty))
             {
                 OnPropertyChanged(nameof(DisplayTitle));
+                OnPropertyChanged(nameof(OverviewDisplayTitle));
                 OnPropertyChanged(nameof(HasContent));
+                OnPropertyChanged(nameof(IsReserved));
+                OnPropertyChanged(nameof(ReservedBadgeText));
+                OnPropertyChanged(nameof(OverviewToolTip));
             }
         }
     }
@@ -48,7 +54,11 @@ public sealed class StoredPanelSlot : INotifyPropertyChanged
             {
                 OnPropertyChanged(nameof(ShortPath));
                 OnPropertyChanged(nameof(DisplayTitle));
+                OnPropertyChanged(nameof(OverviewDisplayTitle));
                 OnPropertyChanged(nameof(HasContent));
+                OnPropertyChanged(nameof(IsReserved));
+                OnPropertyChanged(nameof(ReservedBadgeText));
+                OnPropertyChanged(nameof(OverviewToolTip));
                 RefreshWorkspaceLinks();
             }
         }
@@ -124,6 +134,58 @@ public sealed class StoredPanelSlot : INotifyPropertyChanged
     {
         get => _isDropTarget;
         set => SetField(ref _isDropTarget, value);
+    }
+
+    /// <summary>表スロットで作業中のため、この空き位置を元の席として予約しているスロット名（例: "D"）。</summary>
+    public string ReservedBySlotName => _reservedBySlotName;
+
+    /// <summary>この空き位置を予約している表スロットのプロジェクト名。</summary>
+    public string ReservedProjectTitle => _reservedProjectTitle;
+
+    /// <summary>中身が空で、かつ表スロットの元の位置として予約中か。保存対象ではない画面上の状態。</summary>
+    public bool IsReserved => !HasContent && !string.IsNullOrEmpty(_reservedBySlotName);
+
+    /// <summary>予約中タイルの下段に表示するバッジ文言（例: 「D で表示中」）。</summary>
+    public string ReservedBadgeText => IsReserved ? $"{_reservedBySlotName} で表示中" : string.Empty;
+
+    /// <summary>控え一覧タイルの上段タイトル。予約中の空きは予約元プロジェクト名を表示する。</summary>
+    public string OverviewDisplayTitle => HasContent
+        ? DisplayTitle
+        : IsReserved
+            ? _reservedProjectTitle
+            : "空き";
+
+    /// <summary>空き／予約中タイル向けのツールチップ文言。</summary>
+    public string OverviewToolTip => IsReserved
+        ? $"予約中（スロット {_reservedBySlotName} で表示中: {_reservedProjectTitle}）\nスロット {_reservedBySlotName} を控えに戻すと、この位置へ戻ります。\n別カードをドロップすると確認のうえでこの位置へ移動できます。"
+        : "空き（右クリックでフォルダを登録）";
+
+    public void SetReservation(string? slotName, string? projectTitle)
+    {
+        var normalizedSlot = (slotName ?? string.Empty).Trim();
+        var normalizedTitle = string.IsNullOrWhiteSpace(projectTitle)
+            ? (string.IsNullOrEmpty(normalizedSlot) ? string.Empty : $"スロット {normalizedSlot}")
+            : projectTitle.Trim();
+
+        if (string.Equals(_reservedBySlotName, normalizedSlot, StringComparison.Ordinal)
+            && string.Equals(_reservedProjectTitle, normalizedTitle, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _reservedBySlotName = normalizedSlot;
+        _reservedProjectTitle = normalizedTitle;
+        OnPropertyChanged(nameof(ReservedBySlotName));
+        OnPropertyChanged(nameof(ReservedProjectTitle));
+        OnPropertyChanged(nameof(IsReserved));
+        OnPropertyChanged(nameof(ReservedBadgeText));
+        OnPropertyChanged(nameof(OverviewDisplayTitle));
+        OnPropertyChanged(nameof(OverviewToolTip));
+    }
+
+    public void ClearReservation()
+    {
+        SetReservation(string.Empty, string.Empty);
     }
 
     public void LoadFrom(string? panelTitle, string? workspacePath)
