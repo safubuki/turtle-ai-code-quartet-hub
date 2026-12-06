@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" role="img" aria-label="ドットネット10 SDK導入から、開発起動のBuild-Panelと配布ビルドのpublishに分かれ、Windows起動ブロック診断を経て設定見直しやコード署名で安全に起動するまでの4ステップ図。" font-family="BIZ UDPGothic, Yu Gothic UI, sans-serif">
+  <title>導入から開発起動・配布ビルドまでの流れ</title>
+  <defs>
+    <linearGradient id="readme-setup-launch-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="1" stop-color="#f0fdfa"/>
+    </linearGradient>
+    <marker id="readme-setup-launch-arr-0f766e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/></marker>
+    <marker id="readme-setup-launch-arr-d97706" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/></marker>
+    <marker id="readme-setup-launch-arr-4f46e5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#4f46e5"/></marker>
+  </defs>
+
+  <rect width="960" height="470" rx="18" fill="url(#readme-setup-launch-bg)" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="480" y="38" text-anchor="middle" font-size="18" font-weight="800" fill="#0f172a">導入から開発起動・配布ビルドまでの流れ</text>
+  <rect x="28" y="72" width="182" height="366" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="119" y="102" text-anchor="middle" font-size="15" font-weight="800" fill="#0f172a">① 環境準備</text>
+  <g>
+    <circle cx="119" cy="236" r="40" fill="#ffffff" stroke="#334155" stroke-width="2.4"/>
+    <g transform="translate(119 236) scale(0.92)"><rect x="-18" y="-16" width="36" height="32" rx="4" fill="#ffffff" stroke="#334155" stroke-width="2.2"/><line x1="-18" y1="-5" x2="18" y2="-5" stroke="#334155" stroke-width="2"/><rect x="-5" y="-16" width="10" height="15" fill="#ffffff" stroke="#334155" stroke-width="1.8"/></g>
+    <text x="119" y="298" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">.NET 10 SDK</text>
+    <text x="119" y="315" text-anchor="middle" font-size="11.5" fill="#64748b">winget で導入</text>
+  </g>
+  <rect x="244" y="72" width="246" height="366" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="367" y="102" text-anchor="middle" font-size="15" font-weight="800" fill="#0f766e">② 起動 / 配布ビルド</text>
+  <g>
+    <circle cx="367" cy="172" r="33" fill="#ffffff" stroke="#15803d" stroke-width="2.4"/>
+    <g transform="translate(367 172) scale(0.92)"><rect x="-20" y="-16" width="40" height="26" rx="4" fill="#1e293b"/><rect x="-16" y="-12" width="32" height="18" rx="2" fill="#dcfce7"/><path d="M -26 12 L 26 12 L 22 18 L -22 18 Z" fill="#15803d"/></g>
+    <text x="367" y="227" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">開発ビルド起動</text>
+    <text x="367" y="244" text-anchor="middle" font-size="11.5" fill="#64748b">Build-Panel.ps1</text>
+    <rect x="353.71" y="129" width="74.1" height="20" rx="10" fill="#15803d"/>    <text x="390.76" y="143" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">ロック回避</text>
+  </g>
+  <g>
+    <circle cx="367" cy="336" r="33" fill="#ffffff" stroke="#0f766e" stroke-width="2.4"/>
+    <g transform="translate(367 336) scale(0.92)"><rect x="-18" y="-16" width="36" height="32" rx="4" fill="#f0fdfa" stroke="#0f766e" stroke-width="2.2"/><line x1="-18" y1="-5" x2="18" y2="-5" stroke="#0f766e" stroke-width="2"/><rect x="-5" y="-16" width="10" height="15" fill="#ffffff" stroke="#0f766e" stroke-width="1.8"/></g>
+    <text x="367" y="391" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">配布用 単一exe</text>
+    <text x="367" y="408" text-anchor="middle" font-size="11.5" fill="#64748b">publish.bat</text>
+    <rect x="359.32" y="293" width="62.88" height="20" rx="10" fill="#0f766e"/>    <text x="390.76" y="307" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">自動終了</text>
+  </g>
+  <rect x="524" y="72" width="188" height="366" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="618" y="102" text-anchor="middle" font-size="15" font-weight="800" fill="#92400e">③ ブロック診断</text>
+  <g>
+    <circle cx="618" cy="236" r="40" fill="#ffffff" stroke="#d97706" stroke-width="2.4"/>
+    <g transform="translate(618 236) scale(0.92)"><path d="M 0 -22 L 18 -14 V 0 C 18 12 10 19 0 23 C -10 19 -18 12 -18 0 V -14 Z" fill="#fef3c7" stroke="#d97706" stroke-width="2.4" stroke-linejoin="round"/><polyline points="-8,1 -2,7 9,-6" fill="none" stroke="#15803d" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></polyline></g>
+    <text x="618" y="298" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">警告を自動診断</text>
+    <text x="618" y="315" text-anchor="middle" font-size="11.5" fill="#64748b">設定チェック実行</text>
+    <rect x="615.36" y="186" width="62.88" height="20" rx="10" fill="#d97706"/>    <text x="646.8" y="200" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">変更なし</text>
+  </g>
+  <rect x="746" y="72" width="186" height="366" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="839" y="102" text-anchor="middle" font-size="15" font-weight="800" fill="#4f46e5">④ 対処・署名</text>
+  <g>
+    <circle cx="839" cy="236" r="40" fill="#ffffff" stroke="#4f46e5" stroke-width="2.4"/>
+    <g transform="translate(839 236) scale(0.92)"><path d="M -8 -2 V -10 A 8 8 0 0 1 8 -10 V -2" fill="none" stroke="#4f46e5" stroke-width="3.2" stroke-linecap="round"/><rect x="-14" y="-2" width="28" height="20" rx="4" fill="#4f46e5"/><circle cx="0" cy="7" r="3" fill="#ffffff"/></g>
+    <text x="839" y="298" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">設定見直し / 署名</text>
+    <text x="839" y="315" text-anchor="middle" font-size="11.5" fill="#64748b">SAC 対処・--sign</text>
+    <rect x="841.42" y="186" width="52.76" height="20" rx="10" fill="#15803d"/>    <text x="867.8" y="200" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">起動OK</text>
+  </g>
+  <path d="M 212 236 L 240 236" fill="none" stroke="#0f766e" stroke-width="2.8" stroke-linecap="round" marker-end="url(#readme-setup-launch-arr-0f766e)"/>
+  <path d="M 492 236 L 520 236" fill="none" stroke="#d97706" stroke-width="2.8" stroke-linecap="round" marker-end="url(#readme-setup-launch-arr-d97706)"/>
+  <path d="M 714 236 L 742 236" fill="none" stroke="#4f46e5" stroke-width="2.8" stroke-linecap="round" marker-end="url(#readme-setup-launch-arr-4f46e5)"/>
+</svg>

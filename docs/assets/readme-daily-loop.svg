@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" role="img" aria-label="控えから選ぶ、一括起動と2x2整列、1面集中と4面の切替、AI通知で戻って確認の4段階が正円のサイクルでつながり、複数案件を迷わず進められる流れ。" font-family="BIZ UDPGothic, Yu Gothic UI, sans-serif">
+  <title>日々のマルチ案件開発を回す 4 ステップ</title>
+  <defs>
+    <linearGradient id="readme-daily-loop-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="1" stop-color="#f0fdfa"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="500" rx="18" fill="url(#readme-daily-loop-bg)" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="480" y="38" text-anchor="middle" font-size="18" font-weight="800" fill="#0f172a">日々のマルチ案件開発を回す 4 ステップ</text>
+  <ellipse cx="480" cy="274" rx="134" ry="134" fill="none" stroke="#99f6e4" stroke-width="16"/>
+  <path d="M -7 -7 L 7 0 L -7 7 Z" fill="#0f766e" transform="translate(574.75 179.25) rotate(45)"/>
+  <path d="M -7 -7 L 7 0 L -7 7 Z" fill="#0f766e" transform="translate(574.75 368.75) rotate(135)"/>
+  <path d="M -7 -7 L 7 0 L -7 7 Z" fill="#0f766e" transform="translate(385.25 368.75) rotate(-135)"/>
+  <path d="M -7 -7 L 7 0 L -7 7 Z" fill="#0f766e" transform="translate(385.25 179.25) rotate(-45)"/>
+  <g transform="translate(480 258) scale(1.1)"><rect x="-20" y="-16" width="40" height="26" rx="4" fill="#1e293b"/><rect x="-16" y="-12" width="32" height="18" rx="2" fill="#f0fdfa"/><path d="M -26 12 L 26 12 L 22 18 L -22 18 Z" fill="#0f766e"/></g>
+  <text x="480" y="304" text-anchor="middle" font-size="12.5" font-weight="800" fill="#0f766e">4画面を迷わず運用</text>
+  <g>
+    <circle cx="480" cy="140" r="40" fill="#ffffff" stroke="#334155" stroke-width="2.4"/>
+    <g transform="translate(480 140) scale(0.92)"><path d="M -22 -16 H -4 L 2 -10 H 22 V 18 H -22 Z" fill="#ffffff" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/><line x1="-14" y1="-2" x2="12" y2="-2" stroke="#334155" stroke-width="2" opacity="0.45" stroke-linecap="round"/></g>
+    <text x="480" y="88" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">① 控えから配置</text>
+    <rect x="487.21" y="101.2" width="63.98" height="20" rx="10" fill="#334155"/>    <text x="519.2" y="115.2" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">最大40件</text>
+  </g>
+  <g>
+    <circle cx="614" cy="274" r="40" fill="#ffffff" stroke="#0f766e" stroke-width="2.4"/>
+    <g transform="translate(614 274) scale(0.92)"><rect x="-22" y="-16" width="44" height="32" rx="5" fill="#ffffff" stroke="#0f766e" stroke-width="2"/><path d="M -22 -7 V -11 A 5 5 0 0 1 -17 -16 H 17 A 5 5 0 0 1 22 -11 V -7 Z" fill="#f0fdfa"/><circle cx="-15" cy="-11.5" r="2" fill="#ef4444"/><circle cx="-9" cy="-11.5" r="2" fill="#f59e0b"/><circle cx="-3" cy="-11.5" r="2" fill="#22c55e"/><g stroke="#cbd5e1" stroke-width="2.4" stroke-linecap="round"><line x1="-14" y1="1" x2="10" y2="1"/><line x1="-14" y1="8" x2="14" y2="8"/></g></g>
+    <text x="668" y="279" text-anchor="start" font-size="14" font-weight="800" fill="#0f172a">② 一括起動・整列</text>
+    <rect x="622.03" y="224" width="41.54" height="20" rx="10" fill="#0f766e"/>    <text x="642.8" y="238" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">2×2</text>
+  </g>
+  <g>
+    <circle cx="480" cy="408" r="40" fill="#ffffff" stroke="#4f46e5" stroke-width="2.4"/>
+    <g transform="translate(480 408) scale(0.92)"><g><circle cx="-4" cy="-4" r="12" fill="#ffffff" stroke="#4f46e5" stroke-width="3"/><path d="M 5 5 L 16 16" stroke="#4f46e5" stroke-width="4" stroke-linecap="round"/></g></g>
+    <text x="480" y="470" text-anchor="middle" font-size="14" font-weight="800" fill="#0f172a">③ 1面集中⇄4面</text>
+    <rect x="482.97" y="358" width="51.66" height="20" rx="10" fill="#4f46e5"/>    <text x="508.8" y="372" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">即切替</text>
+  </g>
+  <g>
+    <circle cx="346" cy="274" r="40" fill="#ffffff" stroke="#15803d" stroke-width="2.4"/>
+    <g transform="translate(346 274) scale(0.92)"><rect x="-22" y="-18" width="44" height="36" rx="10" fill="#0f172a"/><line x1="0" y1="-18" x2="0" y2="-26" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/><circle cx="0" cy="-29" r="3.6" fill="#2dd4bf"/><circle cx="-9" cy="-3" r="4.8" fill="#2dd4bf"/><circle cx="9" cy="-3" r="4.8" fill="#2dd4bf"/><path d="M -8 8 Q 0 13 8 8" fill="none" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round"/></g>
+    <text x="292" y="279" text-anchor="end" font-size="14" font-weight="800" fill="#0f172a">④ AI通知で戻る</text>
+    <rect x="343.36" y="224" width="62.88" height="20" rx="10" fill="#15803d"/>    <text x="374.8" y="238" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">光で合図</text>
+  </g>
+  <g font-size="12" fill="#334155">
+    <rect x="740" y="416" width="40" height="20" rx="10" fill="#15803d"/>    <text x="760" y="430" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">自動</text>    <text x="788" y="431">整列・AI通知</text>
+    <rect x="740" y="442" width="40" height="20" rx="10" fill="#4f46e5"/>    <text x="760" y="456" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">人</text>    <text x="788" y="457">配置・集中切替</text>
+  </g>
+</svg>
