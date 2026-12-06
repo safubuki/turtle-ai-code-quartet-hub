@@ -369,3 +369,13 @@
 - **ドラッグ枠残留の根本改善の追加確認（同日）**: 控え一覧のドロップ先表示をローカル値直書きから `StoredPanelSlot.IsDropTarget`＋`DataTrigger` の単一状態管理へ刷新し、`IsPointStrictlyInside`・`StoredOverviewRoot_DragOver`（隙間クリア）・`EndCardDragDrop` 一括解除を組み合わせた。ドラッグ中の移動先ハイライトは正常に機能しつつ、2 枚以上同時点灯やドロップ・キャンセル後の残留が起きないこと。`dotnet build` 警告 0・エラー 0、全回帰テスト 31 スイート **484/484 件合格**（`StoredSectionReturnTests` 14/14）。
 - **空き移動時の自動前詰め廃止の追加確認（同日）**: 控え一覧でカードを空き位置へドラッグ移動した際、移動元の行にある他カードが左前に詰まらず元の位置を維持すること（同じ行の空きへ移動した場合も目的の番号へそのまま置かれること）。`dotnet build` 警告 0・エラー 0、全回帰テスト 31 スイート **484/484 件合格**（`PanelOrderTests` 10/10 更新済み）。
 - **予約席表示・自動回避・確認ダイアログの追加確認（同日）**: 控えから表スロットへ出したプロジェクトの元の控え位置が破線枠＋プロジェクト名＋`X で表示中` として予約表示され、再起動・表スロット入替・控え復帰に連動すること。未記憶スロットや他プロジェクトの控え復帰・区切り線ドロップ時は他人の予約席を避けて純粋な空きへ入ること。予約席へドラッグ＆ドロップまたはフォルダ登録したときに確認ダイアログ（標準・縮小・極小対応）が出て、確定すると予約席を埋めて元スロットは同カテゴリー内の別の空きへ戻れること。`dotnet build` 警告 0・エラー 0、全回帰テスト 31 スイート **490/490 件合格**（`StoredSectionReturnTests` 20/20）。
+
+## C ドライブ直下（ドライブルート）ワークスペースの検出・保存・再起動 QA（2026-12-07 追加）
+- VS Code / Antigravity で `C:\` や `D:\` などドライブ直下を開いたとき、`workspace.json`（`file:///c%3A/`）とウィンドウタイトル（`c:\ - Visual Studio Code` / `readme.txt - C:\ - Antigravity` / `C: - Visual Studio Code` / `C:\ [Administrator] - Visual Studio Code`）から正しくドライブルートを検出してスロットへ自動保存し、次回起動時も同じドライブ直下で開けること。
+- 通常フォルダのフルパスがタイトルに含まれている場合に `C:\` へ誤マッチしないこと、自動タイトルが `Cドライブ` になること、および修復処理（`RepairPanelState`）で `C:\` がカレントディレクトリへ化けて重複誤削除されないこと。
+- **確認結果**: `dotnet build .\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csproj` 警告 0・エラー 0、全回帰テスト 31 スイート **497/497 件合格**（`VscodeWorkspaceStateTests` 28/28：`file:///c%3A/` 読み込み・VS Code/Antigravity タイトル照合・フルパス非誤マッチ・別ドライブ非誤マッチ・自動タイトル `Cドライブ`・修復カレントディレクトリ混同防止・2 文字ドライブ補完の 7 件を追加）。
+
+## ドライブルート（C:\ 等）ワークスペースの自動検出・保存・再起動対応 QA（2026-12-07 追加）
+- VS Code / Antigravity で `C:\` や `D:\` などドライブ直下を開いたとき、`workspace.json`（`file:///c%3A/` 等）とウィンドウタイトル（`c:\ - Visual Studio Code` / `readme.txt - C:\ - Antigravity` / `C: - Visual Studio Code` 等）から正しく `C:\` が検出・保存され、自動タイトルが `Cドライブ` になり、次回起動時もドライブ直下がそのまま開くこと。
+- 通常フォルダのフルパスがタイトルに含まれていても `C:\` へ誤マッチせず、修復処理（`RepairPanelState`）でも `C:\` がカレントディレクトリに化けて重複誤削除されないこと。
+- **確認結果**: `dotnet build .\src\TurtleAIQuartetHub.Panel\TurtleAIQuartetHub.Panel.csproj` 警告 0・エラー 0、全回帰テスト 31 スイート **497/497 件合格**（`VscodeWorkspaceStateTests` 28/28：`file:///c%3A/` からの読み込み・VS Code/Antigravity タイトル照合・フルパス非誤マッチ・別ドライブ非誤マッチ・`Cドライブ` 自動命名・修復処理保護・2 文字ドライブ補完を含む）。

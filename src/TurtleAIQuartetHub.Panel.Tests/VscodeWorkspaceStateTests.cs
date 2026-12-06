@@ -4,6 +4,8 @@ using TurtleAIQuartetHub.Panel.Services;
 
 internal static class VscodeWorkspaceStateTests
 {
+    public const int Count = 28;
+
     public static void Run(List<string> failures)
     {
         const string zennContents = @"C:\git_home\zenn-contents";
@@ -175,6 +177,58 @@ internal static class VscodeWorkspaceStateTests
             () => VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle(
                 "SKILL.md - zenn-contents - Antigravity",
                 zennContents));
+
+        Verify(
+            failures,
+            "Cドライブ直下（C:\\ / c:\\）を開いた VS Code・Antigravity のタイトルを判定する",
+            () => VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle("c:\\ - Visual Studio Code", @"c:\")
+                && VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle("readme.txt - C:\\ - Visual Studio Code", @"c:\")
+                && VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle("● notes.md - C:\\ - Antigravity", @"C:\"));
+
+        Verify(
+            failures,
+            "C: 表記や接尾辞付き（Administrator 等）のドライブルートタイトルも判定する",
+            () => VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle("C: - Visual Studio Code", @"C:\")
+                && VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle("C:\\ [Administrator] - Visual Studio Code", @"c:\"));
+
+        Verify(
+            failures,
+            "通常フォルダのフルパスがタイトルに含まれていても C:\\ には誤マッチしない",
+            () => !VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle(
+                    @"C:\git_home\turtle-ai-code-quartet-hub\Program.cs - turtle-ai-code-quartet-hub - Visual Studio Code",
+                    @"C:\")
+                && string.Equals(
+                    VscodeWorkspaceState.TryPickWorkspacePathVisibleInWindowTitle(
+                        @"C:\git_home\turtle-ai-code-quartet-hub\Program.cs - turtle-ai-code-quartet-hub - Visual Studio Code",
+                        [@"C:\", hub]),
+                    hub,
+                    StringComparison.OrdinalIgnoreCase));
+
+        Verify(
+            failures,
+            "別ドライブ（D:\\）のタイトルに C:\\ はマッチしない",
+            () => !VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle("readme.txt - D:\\ - Visual Studio Code", @"C:\")
+                && VscodeWorkspaceState.IsWorkspaceVisibleInWindowTitle("readme.txt - D:\\ - Visual Studio Code", @"D:\"));
+
+        Verify(
+            failures,
+            "file:///c%3A/ 形式の workspace.json から Cドライブ直下を検出できる",
+            VerifyDriveRootFromEncodedWorkspaceJson);
+
+        Verify(
+            failures,
+            "Cドライブ直下の自動タイトルは Cドライブ になり、修復処理でカレントディレクトリと混同されない",
+            VerifyDriveRootStatusStorePersistenceAndRepair);
+
+        Verify(
+            failures,
+            "2文字のドライブ指定（C:）がスロット・控えで C:\\ へ正規化される",
+            () =>
+            {
+                var slot = new WindowSlot(new SlotConfig { Name = "A", Path = "c:" });
+                var stored = new StoredPanelSlot(1) { WorkspacePath = "D:" };
+                return slot.Path == @"c:\" && stored.WorkspacePath == @"D:\";
+            });
     }
 
     private static void Verify(List<string> failures, string name, Func<bool> assertion)
@@ -245,6 +299,80 @@ internal static class VscodeWorkspaceStateTests
                 "Program.cs - project - Visual Studio Code",
                 config);
             return string.Equals(secondSelection, secondPath, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(testRoot))
+            {
+                Directory.Delete(testRoot, recursive: true);
+            }
+        }
+    }
+
+    private static bool VerifyDriveRootFromEncodedWorkspaceJson()
+    {
+        var testRoot = Path.Combine(
+            Path.GetTempPath(),
+            "TurtleAIQuartetHub.Tests",
+            Guid.NewGuid().ToString("N"));
+        try
+        {
+            var config = new AppConfig
+            {
+                StateDirectory = testRoot,
+                UseDedicatedUserDataDirs = true
+            };
+            var storageRoot = Path.Combine(testRoot, "user-data", "A", "User", "workspaceStorage");
+            var candidateDir = Path.Combine(storageRoot, "drive-root");
+            Directory.CreateDirectory(candidateDir);
+            // VS Code が実際に書き出すエンコード済みドライブ URI 形式
+            File.WriteAllText(
+                Path.Combine(candidateDir, "workspace.json"),
+                "{\n  \"folder\": \"file:///c%3A/\"\n}");
+
+            var detected = VscodeWorkspaceState.TryReadCurrentWorkspacePath(
+                AppConfig.VsCodeApplicationId,
+                "A",
+                "c:\\ - Visual Studio Code",
+                config);
+            return string.Equals(detected, @"c:\", StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(testRoot))
+            {
+                Directory.Delete(testRoot, recursive: true);
+            }
+        }
+    }
+
+    private static bool VerifyDriveRootStatusStorePersistenceAndRepair()
+    {
+        var testRoot = Path.Combine(
+            Path.GetTempPath(),
+            "TurtleAIQuartetHub.Tests",
+            Guid.NewGuid().ToString("N"));
+        try
+        {
+            var config = new AppConfig { StateDirectory = testRoot };
+            var store = new StatusStore(config);
+            var registered = store.RegisterStoredPanelWorkspace(store.StoredPanels[0], @"C:\");
+            if (!registered || store.StoredPanels[0].PanelTitle != "Cドライブ")
+            {
+                return false;
+            }
+
+            // 表スロットにカレントディレクトリを入れて修復を実行しても、
+            // C:\ がカレントディレクトリへ化けて重複削除されないことを検証する。
+            var slotA = store.Slots[0];
+            slotA.ApplyAssignedPanel("CurrentDir", Environment.CurrentDirectory, AppConfig.VsCodeApplicationId);
+            var repair = store.RepairPanelState();
+
+            var reloaded = new StatusStore(config);
+            return repair.ClearedDuplicates == 0
+                && reloaded.StoredPanels[0].HasContent
+                && string.Equals(reloaded.StoredPanels[0].WorkspacePath, @"C:\", StringComparison.OrdinalIgnoreCase)
+                && reloaded.StoredPanels[0].PanelTitle == "Cドライブ";
         }
         finally
         {
