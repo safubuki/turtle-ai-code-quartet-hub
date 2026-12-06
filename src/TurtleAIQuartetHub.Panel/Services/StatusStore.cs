@@ -601,13 +601,14 @@ public sealed class StatusStore : INotifyPropertyChanged
             return false;
         }
 
-        // 元の場所・元の区切り領域の記憶があれば、まず元の位置→同じ領域の空きへ戻す。
-        // 記憶がない場合や元の領域が満杯の場合は、全体の先頭の空きへフォールバックする。
+        // 元の場所・元の区切り領域の記憶があれば、まず元の位置→同じ領域の空き（他人の予約席は極力避ける）へ戻す。
+        // 記憶がない場合や元の領域が満杯の場合は、全体の先頭から予約されていない空きを優先してフォールバックする。
         storedPanel = ResolveReturnStoredSlot(
             slot.ReturnStoredIndex,
             slot.ReturnSectionHeader,
-            slot.ReturnSectionStartPageIndex)
-            ?? StoredPanels.FirstOrDefault(item => !item.HasContent);
+            slot.ReturnSectionStartPageIndex,
+            slot.Name)
+            ?? FindFirstAvailableStoredSlot(slot.Name);
         if (storedPanel is null)
         {
             return false;
@@ -616,6 +617,7 @@ public sealed class StatusStore : INotifyPropertyChanged
         _suppressPersistence = true;
         try
         {
+            ReleaseReservationOwnerCore(storedPanel, excludedSlot: slot);
             storedPanel.LoadFrom(snapshot.PanelTitle, snapshot.WorkspacePath, snapshot.ApplicationId);
             ApplyApplicationMetadata(storedPanel);
             slot.ClearAssignedPanel();
@@ -665,13 +667,15 @@ public sealed class StatusStore : INotifyPropertyChanged
             // 先に取り出し元の控えを空にしてから、押し出される表スロットの戻り先を決める。
             // こうすると、表スロットの元の場所や領域が今空いた場所と一致する場合も自然に選べる。
             storedPanel.Clear();
+            storedPanel.ClearReservation();
             ApplyApplicationMetadata(storedPanel);
 
             if (visibleSnapshot.HasContent)
             {
                 returnedStoredPanel = outgoingHasReturn
-                    ? ResolveReturnStoredSlot(outgoingIndex, outgoingHeader, outgoingStartPage) ?? storedPanel
+                    ? ResolveReturnStoredSlot(outgoingIndex, outgoingHeader, outgoingStartPage, targetSlot.Name) ?? storedPanel
                     : storedPanel;
+                ReleaseReservationOwnerCore(returnedStoredPanel, excludedSlot: targetSlot);
                 returnedStoredPanel.LoadFrom(visibleSnapshot.PanelTitle, visibleSnapshot.WorkspacePath, visibleSnapshot.ApplicationId);
                 ApplyApplicationMetadata(returnedStoredPanel);
                 swappedVisiblePanel = true;
@@ -754,10 +758,108 @@ public sealed class StatusStore : INotifyPropertyChanged
             : $"{storedPanel.Label} 番";
     }
 
+    /// <summary>表スロットの戻り先（元の位置）に合わせて、控え一覧の空きスロットの予約表示を同期する。</summary>
+    public void RefreshStoredSlotReservations()
+    {
+        var ownerByStoredIndex = new Dictionary<int, WindowSlot>();
+        foreach (var slot in Slots)
+        {
+            if (slot.HasPanelContent
+                && slot.ReturnStoredIndex is { } storedIndex
+                && storedIndex >= 1
+                && storedIndex <= StoredPanels.Count)
+            {
+                ownerByStoredIndex.TryAdd(storedIndex, slot);
+            }
+        }
+
+        foreach (var storedPanel in StoredPanels)
+        {
+            if (!storedPanel.HasContent
+                && ownerByStoredIndex.TryGetValue(storedPanel.Index, out var owner))
+            {
+                storedPanel.SetReservation(owner.Name, owner.DisplayTitle);
+            }
+            else
+            {
+                storedPanel.ClearReservation();
+            }
+        }
+    }
+
+    /// <summary>指定した控えスロットを元の位置として予約している表スロットを返す。無ければ null。</summary>
+    public WindowSlot? FindReservingSlot(StoredPanelSlot storedPanel)
+    {
+        if (storedPanel.HasContent)
+        {
+            return null;
+        }
+
+        return Slots.FirstOrDefault(slot =>
+            slot.HasPanelContent && slot.ReturnStoredIndex == storedPanel.Index);
+    }
+
+    /// <summary>
+    /// 指定した控えスロットに紐づく予約（元の位置指定）だけを解除する。
+    /// カテゴリー（ReturnSectionHeader / ReturnSectionStartPageIndex）の記憶は維持するため、
+    /// 表スロットを控えに戻したときは同じカテゴリー内の空きへ戻れる。
+    /// </summary>
+    public bool ReleaseStoredSlotReservation(StoredPanelSlot storedPanel)
+    {
+        var owner = FindReservingSlot(storedPanel);
+        if (owner is null)
+        {
+            return false;
+        }
+
+        _suppressPersistence = true;
+        try
+        {
+            owner.ReturnStoredIndex = null;
+        }
+        finally
+        {
+            _suppressPersistence = false;
+        }
+
+        SavePanelStates();
+        return true;
+    }
+
+    private void ReleaseReservationOwnerCore(StoredPanelSlot storedPanel, WindowSlot? excludedSlot = null)
+    {
+        foreach (var slot in Slots)
+        {
+            if (ReferenceEquals(slot, excludedSlot))
+            {
+                continue;
+            }
+
+            if (slot.ReturnStoredIndex == storedPanel.Index)
+            {
+                // 元の個別位置の予約だけを解き、カテゴリー記憶（ReturnSectionHeader / ReturnSectionStartPageIndex）は維持する。
+                slot.ReturnStoredIndex = null;
+            }
+        }
+    }
+
+    private bool IsReservedByAnotherSlot(StoredPanelSlot storedPanel, string? returningSlotName)
+    {
+        return storedPanel.IsReserved
+            && !string.Equals(storedPanel.ReservedBySlotName, returningSlotName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private StoredPanelSlot? FindFirstAvailableStoredSlot(string? returningSlotName = null)
+    {
+        return StoredPanels.FirstOrDefault(item => !item.HasContent && !IsReservedByAnotherSlot(item, returningSlotName))
+            ?? StoredPanels.FirstOrDefault(item => !item.HasContent);
+    }
+
     private StoredPanelSlot? ResolveReturnStoredSlot(
         int? preferredStoredIndex,
         string? sectionHeader,
-        int? sectionStartPageIndex)
+        int? sectionStartPageIndex,
+        string? returningSlotName = null)
     {
         var targetSection = ResolveTargetSection(preferredStoredIndex, sectionHeader, sectionStartPageIndex);
         if (targetSection is not { } section)
@@ -765,7 +867,7 @@ public sealed class StatusStore : INotifyPropertyChanged
             return null;
         }
 
-        return FindAvailableSlotInSection(section, preferredStoredIndex);
+        return FindAvailableSlotInSection(section, preferredStoredIndex, returningSlotName);
     }
 
     private StoredSectionRange? ResolveTargetSection(
@@ -826,31 +928,61 @@ public sealed class StatusStore : INotifyPropertyChanged
         return null;
     }
 
-    private StoredPanelSlot? FindAvailableSlotInSection(StoredSectionRange section, int? preferredStoredIndex)
+    private StoredPanelSlot? FindAvailableSlotInSection(
+        StoredSectionRange section,
+        int? preferredStoredIndex,
+        string? returningSlotName = null)
     {
-        // 優先 1: 元の場所が目標領域内にあり、空いていればそこへそのまま戻す。
+        int? preferredPageIndexInSection = null;
+
+        // 優先 1: 元の場所が目標領域内にあり、空いていればそこへそのまま戻す（自身の予約席へ帰る）。
         if (preferredStoredIndex is >= 1 and <= StoredPanelsPerPage * StoredPanelPageCount)
         {
             var preferredSlot = StoredPanels[preferredStoredIndex.Value - 1];
             var preferredPageIndex = ((preferredStoredIndex.Value - 1) / StoredPanelsPerPage) + 1;
             if (preferredPageIndex >= section.StartPageIndex && preferredPageIndex <= section.EndPageIndex)
             {
+                preferredPageIndexInSection = preferredPageIndex;
                 if (!preferredSlot.HasContent)
                 {
                     return preferredSlot;
                 }
-
-                // 優先 2: 元の場所が埋まっていても、同じ行に空きがあればそこを優先する。
-                var sameRowAvailable = StoredPanelPages[preferredPageIndex - 1].Slots
-                    .FirstOrDefault(slot => !slot.HasContent);
-                if (sameRowAvailable is not null)
-                {
-                    return sameRowAvailable;
-                }
             }
         }
 
-        // 優先 3: 目標領域内の先頭から空きを探す。
+        // 優先 2: 元の行の中で、他人の予約席ではない純粋な空きを優先する。
+        if (preferredPageIndexInSection is { } sameRowPage)
+        {
+            var sameRowUnreserved = StoredPanelPages[sameRowPage - 1].Slots
+                .FirstOrDefault(slot => !slot.HasContent && !IsReservedByAnotherSlot(slot, returningSlotName));
+            if (sameRowUnreserved is not null)
+            {
+                return sameRowUnreserved;
+            }
+        }
+
+        // 優先 3: 目標領域内の先頭から、他人の予約席ではない純粋な空きを探す。
+        for (var pageIndex = section.StartPageIndex; pageIndex <= section.EndPageIndex; pageIndex++)
+        {
+            var unreserved = StoredPanelPages[pageIndex - 1].Slots
+                .FirstOrDefault(slot => !slot.HasContent && !IsReservedByAnotherSlot(slot, returningSlotName));
+            if (unreserved is not null)
+            {
+                return unreserved;
+            }
+        }
+
+        // 優先 4（フォールバック）: 目標領域内に純粋な空きが 1 つも無いときだけ、予約席も含めた空きを使う。
+        if (preferredPageIndexInSection is { } fallbackSameRowPage)
+        {
+            var sameRowAny = StoredPanelPages[fallbackSameRowPage - 1].Slots
+                .FirstOrDefault(slot => !slot.HasContent);
+            if (sameRowAny is not null)
+            {
+                return sameRowAny;
+            }
+        }
+
         for (var pageIndex = section.StartPageIndex; pageIndex <= section.EndPageIndex; pageIndex++)
         {
             var available = StoredPanelPages[pageIndex - 1].Slots.FirstOrDefault(slot => !slot.HasContent);
@@ -895,6 +1027,7 @@ public sealed class StatusStore : INotifyPropertyChanged
         _suppressPersistence = true;
         try
         {
+            ReleaseReservationOwnerCore(storedPanel);
             storedPanel.LoadFrom(string.Empty, workspacePath, Config.DefaultWorkspaceApplicationId);
             if (!storedPanel.HasContent)
             {
@@ -1208,11 +1341,27 @@ public sealed class StatusStore : INotifyPropertyChanged
             return false;
         }
 
-        // 指定行に空きが無ければ、同じ区切り領域内の後続行の空きも探してから先頭入替にフォールバックする。
-        targetSlot = targetPage.Slots.FirstOrDefault(slot => !slot.HasContent);
+        // 指定行および同じ区切り領域の後続行から、まず予約されていない純粋な空きを優先して探す。
+        var section = GetStoredSectionForPageIndex(targetPage.Index);
+        targetSlot = targetPage.Slots.FirstOrDefault(slot => !slot.HasContent && !slot.IsReserved);
         if (targetSlot is null)
         {
-            var section = GetStoredSectionForPageIndex(targetPage.Index);
+            for (var pageIndex = targetPage.Index + 1; pageIndex <= section.EndPageIndex; pageIndex++)
+            {
+                var candidate = StoredPanelPages[pageIndex - 1].Slots
+                    .FirstOrDefault(slot => !slot.HasContent && !slot.IsReserved && !ReferenceEquals(slot, source));
+                if (candidate is not null)
+                {
+                    targetSlot = candidate;
+                    break;
+                }
+            }
+        }
+
+        // 純粋な空きが無ければ予約席も含めて空きを探し、完全に満杯のときだけ先頭と入れ替える。
+        targetSlot ??= targetPage.Slots.FirstOrDefault(slot => !slot.HasContent);
+        if (targetSlot is null)
+        {
             for (var pageIndex = targetPage.Index + 1; pageIndex <= section.EndPageIndex; pageIndex++)
             {
                 var candidate = StoredPanelPages[pageIndex - 1].Slots
@@ -1232,7 +1381,22 @@ public sealed class StatusStore : INotifyPropertyChanged
         }
 
         swapped = targetSlot.HasContent;
-        SwapStoredPanels(source, targetSlot);
+        _suppressPersistence = true;
+        try
+        {
+            if (!swapped)
+            {
+                ReleaseReservationOwnerCore(targetSlot);
+            }
+
+            SwapStoredPanelContentsCore(source, targetSlot);
+        }
+        finally
+        {
+            _suppressPersistence = false;
+        }
+
+        SavePanelStates();
         return true;
     }
 
@@ -1252,7 +1416,22 @@ public sealed class StatusStore : INotifyPropertyChanged
         }
 
         swapped = target.HasContent;
-        SwapStoredPanels(source, target);
+        _suppressPersistence = true;
+        try
+        {
+            if (!swapped)
+            {
+                ReleaseReservationOwnerCore(target);
+            }
+
+            SwapStoredPanelContentsCore(source, target);
+        }
+        finally
+        {
+            _suppressPersistence = false;
+        }
+
+        SavePanelStates();
         return true;
     }
 
@@ -1577,6 +1756,7 @@ public sealed class StatusStore : INotifyPropertyChanged
         finally
         {
             _suppressPersistence = false;
+            RefreshStoredSlotReservations();
         }
     }
 
@@ -1586,6 +1766,8 @@ public sealed class StatusStore : INotifyPropertyChanged
         {
             return;
         }
+
+        RefreshStoredSlotReservations();
 
         try
         {

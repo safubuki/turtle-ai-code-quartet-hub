@@ -367,6 +367,7 @@ public partial class MainWindow
         var mainHandle = new WindowInteropHelper(this).Handle;
         if (AppExitConfirmOverlay.Visibility == Visibility.Visible
             || StoredRenameOverlay.Visibility == Visibility.Visible
+            || ReservedSlotConfirmOverlay.Visibility == Visibility.Visible
             || ClearSlotInfoOverlay.Visibility == Visibility.Visible
             || DeleteStoredPanelOverlay.Visibility == Visibility.Visible)
         {

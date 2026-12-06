@@ -74,12 +74,41 @@ public partial class MainWindow
             hasContent ? "フォルダを変更..." : "フォルダを登録...",
             CreateStoredMenuGlyphIcon("", StoredMenuIconBrush),
             isEnabled: true,
-            () => SelectStoredPanelFolder(storedPanel)));
+            () =>
+            {
+                if (!hasContent && storedPanel.IsReserved)
+                {
+                    ShowReservedSlotConfirmDialogForRegister(storedPanel);
+                }
+                else
+                {
+                    SelectStoredPanelFolder(storedPanel);
+                }
+            }));
         menu.Items.Add(CreateStoredMenuItem(
             "名前を編集",
             CreateStoredMenuGlyphIcon("", StoredMenuIconBrush),
             hasContent,
             () => ShowStoredRenameDialog(storedPanel)));
+
+        if (storedPanel.IsReserved)
+        {
+            var releaseReservationItem = CreateStoredMenuItem(
+                $"スロット {storedPanel.ReservedBySlotName} の予約を解除",
+                CreateStoredMenuGlyphIcon("\uE711", StoredMenuIconBrush),
+                isEnabled: true,
+                () =>
+                {
+                    var slotName = storedPanel.ReservedBySlotName;
+                    if (_statusStore.ReleaseStoredSlotReservation(storedPanel))
+                    {
+                        _statusStore.Message = $"控え {storedPanel.Label} 番（スロット {slotName}）の予約を解除しました（カテゴリー記憶は残ります）。";
+                        RefreshAuxiliaryUi();
+                    }
+                });
+            releaseReservationItem.ToolTip = $"控え {storedPanel.Label} 番の予約表示を解除して通常の空きに戻します（スロット {storedPanel.ReservedBySlotName} のカテゴリー記憶は残ります）。";
+            menu.Items.Add(releaseReservationItem);
+        }
 
         menu.Items.Add(new Separator());
         var openFolderItem = CreateStoredMenuItem(

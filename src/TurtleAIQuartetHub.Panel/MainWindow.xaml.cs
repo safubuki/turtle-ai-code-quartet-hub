@@ -117,6 +117,7 @@ public partial class MainWindow : Window
     private WindowSlot? _overlayShownForSlot;
     private WindowSlot? _pendingSlotInfoClear;
     private StoredPanelSlot? _pendingStoredPanelDeletion;
+    private Action? _pendingReservedSlotConfirmAction;
     private bool _isStoredFolderDialogOpen;
     private StoredPanelSlot? _selectedOverviewStoredPanel;
     private bool _suppressSlotCardMouseUpAfterPickerDismiss;
@@ -4370,11 +4371,22 @@ public partial class MainWindow : Window
 
         // 選択は位置（スロット）に付いているので、内容が動く前に解いておく。
         SelectOverviewStoredPanel(null);
+
+        if (targetPanel.IsReserved)
+        {
+            ShowReservedSlotConfirmDialogForMove(sourcePanel, targetPanel);
+            return;
+        }
+
+        ExecuteStoredOverviewTileDrop(sourcePanel, targetPanel);
+    }
+
+    private void ExecuteStoredOverviewTileDrop(StoredPanelSlot sourcePanel, StoredPanelSlot targetPanel)
+    {
         var title = sourcePanel.DisplayTitle;
         var targetTitle = targetPanel.DisplayTitle;
         if (!_statusStore.TryMoveStoredPanelInOverview(sourcePanel, targetPanel, out var swapped))
         {
-            e.Effects = DragDropEffects.None;
             return;
         }
 
@@ -4382,6 +4394,97 @@ public partial class MainWindow : Window
             ? $"「{title}」と「{targetTitle}」の控えを入れ替えました。"
             : $"「{title}」を{_statusStore.FormatStoredDestinationLabel(targetPanel)}へ移動しました。";
         RefreshAuxiliaryUi();
+    }
+
+    private void ShowReservedSlotConfirmDialogForMove(StoredPanelSlot sourcePanel, StoredPanelSlot targetPanel)
+    {
+        var reservedSlotName = targetPanel.ReservedBySlotName;
+        var reservedTitle = targetPanel.ReservedProjectTitle;
+        var section = _statusStore.GetStoredSectionForSlot(targetPanel);
+        var sectionHint = string.IsNullOrEmpty(section.Header)
+            ? "同じ領域"
+            : $"「{section.Header}」";
+
+        ShowReservedSlotConfirmDialog(
+            title: "予約中の位置へ移動しますか？",
+            message: $"控え {targetPanel.Label} 番は、スロット {reservedSlotName}「{reservedTitle}」の元の位置として予約中です。",
+            subText: $"ここへ「{sourcePanel.DisplayTitle}」を移動すると、スロット {reservedSlotName} を控えに戻したときは{sectionHint}内の別の空き位置へ戻ります。",
+            confirmButtonText: "ここへ移動する",
+            onConfirm: () => ExecuteStoredOverviewTileDrop(sourcePanel, targetPanel));
+    }
+
+    private void ShowReservedSlotConfirmDialogForRegister(StoredPanelSlot targetPanel)
+    {
+        var reservedSlotName = targetPanel.ReservedBySlotName;
+        var reservedTitle = targetPanel.ReservedProjectTitle;
+        var section = _statusStore.GetStoredSectionForSlot(targetPanel);
+        var sectionHint = string.IsNullOrEmpty(section.Header)
+            ? "同じ領域"
+            : $"「{section.Header}」";
+
+        ShowReservedSlotConfirmDialog(
+            title: "予約中の位置へ登録しますか？",
+            message: $"控え {targetPanel.Label} 番は、スロット {reservedSlotName}「{reservedTitle}」の元の位置として予約中です。",
+            subText: $"ここへ別のフォルダを登録すると、スロット {reservedSlotName} を控えに戻したときは{sectionHint}内の別の空き位置へ戻ります。",
+            confirmButtonText: "ここへ登録する",
+            onConfirm: () => SelectStoredPanelFolder(targetPanel));
+    }
+
+    private void ShowReservedSlotConfirmDialog(
+        string title,
+        string message,
+        string subText,
+        string confirmButtonText,
+        Action onConfirm)
+    {
+        SuspendMicroDialForMainOverlay(expandForRename: true);
+        _pendingReservedSlotConfirmAction = onConfirm;
+        ReservedSlotConfirmTitleText.Text = title;
+        ReservedSlotConfirmMessageText.Text = message;
+        ReservedSlotConfirmSubText.Text = subText;
+        ConfirmReservedSlotConfirmButton.Content = confirmButtonText;
+        ReservedSlotConfirmOverlay.Visibility = Visibility.Visible;
+        ActivatePanelWindow();
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (ReservedSlotConfirmOverlay.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            Activate();
+            CancelReservedSlotConfirmButton.Focus();
+        });
+    }
+
+    private void HideReservedSlotConfirmDialog()
+    {
+        _pendingReservedSlotConfirmAction = null;
+        ReservedSlotConfirmOverlay.Visibility = Visibility.Collapsed;
+        ResumeMicroDialAfterMainOverlay(restoreRenameViewport: true);
+    }
+
+    private void ConfirmReservedSlotConfirmButton_Click(object sender, RoutedEventArgs e)
+    {
+        var action = _pendingReservedSlotConfirmAction;
+        HideReservedSlotConfirmDialog();
+        action?.Invoke();
+    }
+
+    private void CancelReservedSlotConfirmButton_Click(object sender, RoutedEventArgs e)
+    {
+        HideReservedSlotConfirmDialog();
+    }
+
+    private void ReservedSlotConfirmOverlay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        HideReservedSlotConfirmDialog();
+        e.Handled = true;
+    }
+
+    private void ReservedSlotConfirmCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
     }
 
     private bool CanDropOnStoredOverviewTile(object sender, DragEventArgs e)
@@ -6929,6 +7032,13 @@ public partial class MainWindow : Window
         if (ClearSlotInfoOverlay.Visibility == Visibility.Visible && e.Key == Key.Escape)
         {
             HideClearSlotInfoDialog();
+            e.Handled = true;
+            return;
+        }
+
+        if (ReservedSlotConfirmOverlay.Visibility == Visibility.Visible && e.Key == Key.Escape)
+        {
+            HideReservedSlotConfirmDialog();
             e.Handled = true;
             return;
         }
