@@ -3,6 +3,8 @@
   "width": 960,
   "height": 480,
   "theme": "cyan",
+  "figure_type": "cycle",
+  "audit_profile": "icon-rich",
   "title": "小さく試して、自動で守る 4 ステップ",
   "aria_label": "作る、試す、確認する、仕組みにするの4つの段階が正円の輪になってつながり、中央のアプリ品質が安定していく流れ。静止画と十分な余白ですっきり示す。",
   "motion": false,
@@ -89,8 +91,16 @@
       "direction": "vertical",
       "step": 26,
       "items": [
-        { "badge": "自動", "tone": "accent", "label": "機械に任せる" },
-        { "badge": "人", "tone": "human", "label": "人が決める" }
+        {
+          "badge": "自動",
+          "tone": "accent",
+          "label": "機械に任せる"
+        },
+        {
+          "badge": "人",
+          "tone": "human",
+          "label": "人が決める"
+        }
       ]
     }
   ]
