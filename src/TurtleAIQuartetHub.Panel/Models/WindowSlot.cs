@@ -1132,6 +1132,10 @@ public sealed class WindowSlot : INotifyPropertyChanged
         if (path.Length >= 2 && char.IsLetter(path[0]) && path[1] == ':')
         {
             path = path.Replace('/', System.IO.Path.DirectorySeparatorChar);
+            if (path.Length == 2)
+            {
+                path += System.IO.Path.DirectorySeparatorChar;
+            }
         }
 
         return path;

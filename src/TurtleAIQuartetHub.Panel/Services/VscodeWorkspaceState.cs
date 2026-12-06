@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using TurtleAIQuartetHub.Panel.Models;
 
@@ -330,6 +330,24 @@ public static class VscodeWorkspaceState
             return 0;
         }
 
+        // C:\ や D:\ のようなドライブルートは Path.GetFileName が空になるため、
+        // 専用の厳密照合（セグメント完全一致または接尾辞付き先頭一致のみ）で判定する。
+        // 部分一致を許さないことで、他フォルダのフルパス表記への誤マッチを防ぐ。
+        if (TryGetWindowsDriveRoot(workspacePath, out var driveRoot))
+        {
+            var driveBest = 0;
+            foreach (var segment in segments)
+            {
+                var score = ScoreDriveRootSegment(segment, driveRoot);
+                if (score > driveBest)
+                {
+                    driveBest = score;
+                }
+            }
+
+            return driveBest;
+        }
+
         var best = 0;
         foreach (var candidate in GetWorkspaceTitleCandidates(workspacePath))
         {
@@ -416,6 +434,53 @@ public static class VscodeWorkspaceState
         }
 
         return trimmed;
+    }
+
+    private static int ScoreDriveRootSegment(string segment, string driveRoot)
+    {
+        var driveNoSlash = driveRoot[..2]; // 例: "C:"
+        if (string.Equals(segment, driveRoot, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(segment, driveNoSlash, StringComparison.OrdinalIgnoreCase))
+        {
+            return 300 + driveRoot.Length;
+        }
+
+        foreach (var candidate in new[] { driveRoot, driveNoSlash })
+        {
+            if (segment.StartsWith(candidate, StringComparison.OrdinalIgnoreCase)
+                && candidate.Length < segment.Length)
+            {
+                var rest = segment[candidate.Length..];
+                if (rest.StartsWith(" [", StringComparison.Ordinal) || rest.StartsWith(" (", StringComparison.Ordinal))
+                {
+                    return 200 + candidate.Length;
+                }
+            }
+        }
+
+        return 0;
+    }
+
+    private static bool TryGetWindowsDriveRoot(string workspacePath, out string driveRoot)
+    {
+        driveRoot = string.Empty;
+        if (string.IsNullOrWhiteSpace(workspacePath))
+        {
+            return false;
+        }
+
+        var trimmed = workspacePath.Trim();
+        if (trimmed.Length >= 2 && char.IsLetter(trimmed[0]) && trimmed[1] == ':')
+        {
+            var rest = trimmed[2..].TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (rest.Length == 0)
+            {
+                driveRoot = $"{char.ToUpperInvariant(trimmed[0])}:\\";
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static int ScoreTitleSegment(string segment, string candidate)

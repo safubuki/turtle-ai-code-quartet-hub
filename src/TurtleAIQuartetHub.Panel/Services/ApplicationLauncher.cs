@@ -611,12 +611,34 @@ public sealed class ApplicationLauncher
 
     private static string Quote(string value)
     {
-        return value.Contains(' ') ? $"\"{value.Replace("\"", "\\\"", StringComparison.Ordinal)}\"" : value;
+        if (!value.Contains(' ') && !value.Contains('"') && !value.EndsWith('\\'))
+        {
+            return value;
+        }
+
+        return QuoteWithEscapedTrailingBackslashes(value);
     }
 
     private static string QuoteForCommandShell(string value)
     {
-        return $"\"{value.Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
+        return QuoteWithEscapedTrailingBackslashes(value);
+    }
+
+    private static string QuoteWithEscapedTrailingBackslashes(string value)
+    {
+        var escaped = value.Replace("\"", "\\\"", StringComparison.Ordinal);
+        var trailingBackslashes = 0;
+        for (var i = escaped.Length - 1; i >= 0 && escaped[i] == '\\'; i--)
+        {
+            trailingBackslashes++;
+        }
+
+        if (trailingBackslashes > 0)
+        {
+            escaped += new string('\\', trailingBackslashes);
+        }
+
+        return $"\"{escaped}\"";
     }
 
     private static string QuoteForCmdArgument(string value)

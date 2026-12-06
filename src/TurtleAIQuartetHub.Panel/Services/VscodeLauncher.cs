@@ -1399,7 +1399,21 @@ public sealed class VscodeLauncher
 
     private static string Quote(string value)
     {
-        return $"\"{value.Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
+        // "C:\" のように末尾が \ で終わる引数をそのまま "..." で囲むと、
+        // 末尾の \ が閉じ引用符をエスケープして C:" に化けるため末尾の \ を二重化する。
+        var escaped = value.Replace("\"", "\\\"", StringComparison.Ordinal);
+        var trailingBackslashes = 0;
+        for (var i = escaped.Length - 1; i >= 0 && escaped[i] == '\\'; i--)
+        {
+            trailingBackslashes++;
+        }
+
+        if (trailingBackslashes > 0)
+        {
+            escaped += new string('\\', trailingBackslashes);
+        }
+
+        return $"\"{escaped}\"";
     }
 
     private static string QuoteForCommandShell(string value)

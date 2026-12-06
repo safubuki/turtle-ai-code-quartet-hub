@@ -156,6 +156,9 @@
 - **問題**: 共有プロファイルの `workspaceStorage` 候補を `windowTitle.Contains(フォルダ名)` で採用していた。`turtle-20250502-gem.md - zenn-contents - Visual Studio Code` のようなタイトルだと、ファイル名中の `2025` が別フォルダ `2025` に先にマッチし、開いている `zenn-contents` ではなく `2025` が `SavedWorkspacePath` へ保存された。再起動すると間違ったフォルダが開く。
 - **対策**: タイトルからアプリ名接尾辞を除き、` - ` 区切りの段と照合する。完全一致、SSH などの ` [..]` / ` (..)` 接尾辞、パス末尾を優先し、部分文字列ではマッチさせない。複数候補がある場合はより具体的なフォルダ名を選ぶ。`.code-workspace` は二重拡張子として名前から取り除く。
 - **注意**: `Contains` によるタイトル照合を戻さない。短いフォルダ名（`hub`, `Code`, `2025`）は長いワークスペース名やファイル名の一部に現れやすい。回帰テストは `dotnet run --project .\src\TurtleAIQuartetHub.Panel.Tests\TurtleAIQuartetHub.Panel.Tests.csproj` に含める。
+- **2026-12-07 追記（Cドライブ直下などドライブルート `C:\` の検出・保存・起動対応）**:
+  - **原因**: ① `VscodeWorkspaceState.GetWorkspaceTitleCandidates(@"C:\")` が `TrimEnd('\\')` → `Path.GetFileName("C:")` で空文字を返し、タイトル候補が 0 件になって常にスコア 0（未検出・未保存）だったこと。② `StatusStore.GetComparableWorkspacePath(@"C:\")` が末尾の `\` を削ってから `Path.GetFullPath("C:")` を呼んでいたため、Windows で `C:\` ではなくカレントディレクトリへ展開され修復処理等で誤判定するリスクがあったこと。③ `StatusStore.GetBaseTitleFromWorkspacePath(@"C:\")` が `"スロット"` になっていたこと。④ `VscodeLauncher.Quote` / `ApplicationLauncher.QuoteForCommandShell` で末尾 `\` が閉じ `"` をエスケープする問題があったこと。
+  - **対策**: `VscodeWorkspaceState` に `TryGetWindowsDriveRoot` / `ScoreDriveRootSegment` を追加し、ドライブルートはセグメント完全一致（`C:\` / `C:`）または接尾辞付き先頭一致（`C:\ [` / `C:\ (` 等）のみで厳密照合（部分一致を許さず通常フォルダのフルパスへの誤マッチを防止）。`StatusStore.GetComparableWorkspacePath` は先に `Path.GetFullPath` してから `GetPathRoot` より長い場合だけ末尾区切りを削るように修正し、`GetBaseTitleFromWorkspacePath` は `Cドライブ` 等を返すようにした。`WindowSlot` / `StoredPanelSlot` の `NormalizeWorkspacePath` で 2 文字ドライブ指定（`C:`）を `C:\` へ補完し、`VscodeLauncher` / `ApplicationLauncher` のクォート処理で末尾バックスラッシュを二重化エスケープした（`VscodeWorkspaceStateTests` 28/28）。
 
 ## 13. VS Code ユーザー設定の共有（2026-08-31 追加）
 - **ファイル**: `VscodeUserSettings.cs`, `SlotUserDataPaths.cs`, `AppConfig.cs`, `MainWindow.xaml`
@@ -795,3 +798,14 @@
     - **見た目**: `StoredOverviewTileTemplate` で予約中の空きタイルには緑の破線枠（`ReservedDashRect`）・薄緑地・予約元プロジェクト名・`X で表示中` バッジ・専用ツールチップを表示し、通常カードとも純粋な空きともひと目で区別できる。
     - **自動配置での予約席回避**: `FindAvailableSlotInSection`・`FindFirstAvailableStoredSlot`・`TryMoveStoredPanelToPage`（区切り線ドロップ）は、本人の元の席へ戻るときを除き **他人の予約席ではない純粋な空き** を最優先で選び、純粋な空きが 1 つも無いときだけ予約席へフォールバックする。
     - **明示的な上書き確認**: 予約席へドラッグ＆ドロップ（または右クリック「フォルダを登録...」）したときは `ReservedSlotConfirmOverlay`（`Panel.ZIndex="28"`、標準・縮小 403×145・極小すべてに収まるコンパクトカード）で注意・確認を出し、確定した場合のみ埋めて元スロットの個別位置予約 `ReturnStoredIndex` を解除する（カテゴリー記憶 `ReturnSectionHeader` / `ReturnSectionStartPageIndex` は維持するため、元スロットを控えに戻したときは同じカテゴリー内の純粋な空きへ戻れる）。右クリックメニューから「スロット X の予約を解除」も手動実行可能。`MainWindow.MicroDial.cs` のモーダル表示中判定にも `ReservedSlotConfirmOverlay` を追加済み（`StoredSectionReturnTests` 20/20）。
+
+## 28. C ドライブ直下（ドライブルート `C:\` 等）ワークスペースの検出・保存・再起動対応（2026-12-07 追加）
+- **ファイル**: `Services/VscodeWorkspaceState.cs`, `Services/StatusStore.cs`, `Services/VscodeLauncher.cs`, `Services/ApplicationLauncher.cs`, `Models/WindowSlot.cs`, `Models/StoredPanelSlot.cs`, `TurtleAIQuartetHub.Panel.Tests/VscodeWorkspaceStateTests.cs`, `TurtleAIQuartetHub.Panel.Tests/Program.cs`
+- **原因**:
+  1. `VscodeWorkspaceState.GetWorkspaceTitleCandidates(@"C:\")` は末尾の `\` を削った `"C:"` に対して `Path.GetFileName("C:")` を呼んでいたが、.NET では空文字が返るためタイトル照合候補が 0 件になり、VS Code / Antigravity で `C:\`（`workspace.json` は `file:///c%3A/`）を開いても一切検出・保存できなかった。
+  2. `StatusStore.GetComparableWorkspacePath(@"C:\")` も末尾 `\` を先に削って `"C:"` を `Path.GetFullPath("C:")` に渡していたため、Windows 仕様により `C:\` ではなくカレントディレクトリ（ハブの実行フォルダ）へ展開され、重複修復等で別フォルダと混同されるバグがあった。
+  3. `StatusStore.GetBaseTitleFromWorkspacePath(@"C:\")` が空文字フォールバックで `"スロット"` になっていた。また `.cmd` ラッパー経由の `Quote(@"C:\")` で末尾の `\` が閉じ引用符 `"` をエスケープして `C:"` に化ける危険があった。
+- **対策**:
+  1. `VscodeWorkspaceState` に `TryGetWindowsDriveRoot` / `ScoreDriveRootSegment` を追加。ドライブルート（`C:\`, `D:\` 等）はセグメント完全一致（`C:\` / `C:`）または接尾辞付き先頭一致（`C:\ [` / `C:\ (` 等）のみで厳密照合し、通常フォルダのフルパスがタイトルに含まれていても誤マッチさせずにドライブルートを確実に検出する。
+  2. `StatusStore.GetComparableWorkspacePath` は先にフルパス化（2 文字 `"C:"` は `"C:\"` 補完）してから `Path.GetPathRoot` より長い場合のみ末尾 `\` を削るよう修正。`GetBaseTitleFromWorkspacePath` はドライブルートを `"{Drive}ドライブ"`（例: `Cドライブ`）へ整形する。
+  3. `WindowSlot` / `StoredPanelSlot` の `NormalizeWorkspacePath` で 2 文字ドライブ指定（`"C:"`）を `"C:\"` に補完し、`VscodeLauncher.Quote` と `ApplicationLauncher.Quote` / `QuoteForCommandShell` で末尾バックスラッシュを二重化して安全にクォートするよう修正した。

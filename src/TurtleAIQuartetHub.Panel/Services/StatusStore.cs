@@ -2068,19 +2068,31 @@ public sealed class StatusStore : INotifyPropertyChanged
             return string.Empty;
         }
 
-        var trimmed = workspacePath.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var trimmed = workspacePath.Trim();
         if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && !uri.IsFile)
         {
             return uri.AbsoluteUri.TrimEnd('/').ToLowerInvariant();
         }
 
+        // "C:" のように末尾区切りを先に削ってから Path.GetFullPath に渡すと、
+        // Windows では C:\ ではなくカレントディレクトリに展開されてしまうため、
+        // 先にフルパス化してからドライブルートより長い場合だけ末尾区切りを削る。
+        if (trimmed.Length == 2 && char.IsLetter(trimmed[0]) && trimmed[1] == ':')
+        {
+            trimmed += Path.DirectorySeparatorChar;
+        }
+
         try
         {
-            return Path.GetFullPath(trimmed).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fullPath = Path.GetFullPath(trimmed);
+            var root = Path.GetPathRoot(fullPath) ?? string.Empty;
+            return fullPath.Length > root.Length
+                ? fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                : fullPath;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return trimmed;
+            return trimmed.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
     }
 
@@ -2131,7 +2143,12 @@ public sealed class StatusStore : INotifyPropertyChanged
 
     private static string GetBaseTitleFromWorkspacePath(string workspacePath)
     {
-        var trimmed = workspacePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var trimmed = workspacePath.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (trimmed.Length == 2 && char.IsLetter(trimmed[0]) && trimmed[1] == ':')
+        {
+            return $"{char.ToUpperInvariant(trimmed[0])}ドライブ";
+        }
+
         var fileName = Path.GetFileName(trimmed);
         return string.IsNullOrWhiteSpace(fileName) ? "スロット" : fileName;
     }
