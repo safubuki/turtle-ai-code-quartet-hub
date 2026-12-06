@@ -19,7 +19,7 @@
 
 ## 全体像と対応アプリ
 
-![1つのハブで 4画面と多彩なAIツールを自在に操る](docs/assets/readme-overview-map.svg)
+![小さなハブ 1 つで、4 つのワークスペースを同じ位置のまま IDE と AI CLI に差し替える](docs/assets/readme-overview-scene.svg)
 
 VS Code を 4 画面で並べるだけのツールではなく、**同じワークスペースを同じ位置（象限）のまま、IDE と AI CLI のあいだで瞬時に差し替えられる**のが特徴です。CLI は対象フォルダをカレントディレクトリにしてターミナルで開くため、毎回 `cd` で移動する手間がありません。
 
@@ -54,7 +54,7 @@ VS Code を 4 画面で並べるだけのツールではなく、**同じワー�
 
 ## 日々の使い方と基本操作
 
-![日々のマルチ案件開発を回す 4 ステップ](docs/assets/readme-daily-loop.svg)
+![控えのカードを選び、入れ替えたいスロットを押すだけで入れ替わる 3 コマ](docs/assets/readme-reserve-swap.svg)
 
 ### 1. 控え一覧（最大 40 件）でプロジェクトを整理する
 
@@ -74,7 +74,7 @@ VS Code を 4 画面で並べるだけのツールではなく、**同じワー�
 
 ## AI の作業通知
 
-![AI 作業通知：光のサインと経過時間の見方](docs/assets/readme-ai-notify-states.svg)
+![AI の作業通知：緑の光は作業中、青は完了。カードの各部の見方](docs/assets/readme-ai-notify-card.svg)
 
 Claude Code / Codex / GitHub Copilot / Grok / Antigravity の**公式フック機能だけ**を使い、画面やログからの推測なしで作業中・完了をリアルタイム表示します。IDE のチャット欄・CLI のどちらで使っても同じ色・動きで通知されます。
 
@@ -92,7 +92,7 @@ Claude Code / Codex / GitHub Copilot / Grok / Antigravity の**公式フック�
 
 ## GitHub 連携とシステム監視・保守
 
-![日常の作業とPCの健康を守る 6 つのツール](docs/assets/readme-ops-toolbox.svg)
+![タイトルバーで PR の新着と PC の状態を確かめ、システムモニタで解析・整理・復旧する](docs/assets/readme-monitor-zoom.svg)
 
 タイトルバーと各カードに、日々の開発効率と PC の安定動作を支えるツールをまとめています。
 
@@ -108,7 +108,7 @@ Claude Code / Codex / GitHub Copilot / Grok / Antigravity の**公式フック�
 
 ## 導入・起動・配布ビルド
 
-![導入から開発起動・配布ビルドまでの流れ](docs/assets/readme-setup-and-launch.svg)
+![開発は Build-Panel、配布は publish.bat、起動を止められたら診断スクリプト](docs/assets/readme-setup-branches.svg)
 
 ### 必要環境
 
@@ -301,7 +301,7 @@ grok --always-approve
 
 ## 設定とプロファイル管理
 
-![VS Code プロファイル設定：標準共有 vs スロット専用](docs/assets/readme-profile-compare.svg)
+![VS Code の設定フォルダ：標準（共有）とスロット専用の違い](docs/assets/readme-profile-folders.svg)
 
 ### 設定ファイルの配置と読み込み順
 

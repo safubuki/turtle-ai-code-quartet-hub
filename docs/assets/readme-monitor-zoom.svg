@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 524" role="img" aria-label="左上はハブのタイトルバー。PR 受信箱のアイコンには、未読の Pull Request 通知があると右下に赤丸が付く（gh で約 3 分ごとに確認）。システムモニタのアイコンは色で PC の状態を示し、緑は正常、黄は注意、赤は警告。押すと右のシステムモニタが開き、メモリと CPU の使用率、ディスク整理、VS Code の終了・復旧、各フォルダの使用量が並ぶ。フォルダの虫眼鏡ボタンで、容量の内訳と増えた原因を V3 などの診断コードで確かめられる。左下は、カードの GitHub ボタンを右クリックしたメニューで、Code・Issues・Pull Requests・Actions・Projects・Settings の 6 ページへ直接開ける。左クリックはリポジトリのトップを開く。" font-family="BIZ UDPGothic, Yu Gothic UI, Meiryo, sans-serif" data-figure-type="zoom-panels" data-audit-profile="ui-mock">
+  <title>タイトルバーで、PR の新着と PC の状態が分かる</title>
+  <defs>
+    <marker id="mz-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1 L9,5 L1,9 z" fill="#d97706"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="959" height="523" rx="18" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="32" y="38" font-size="19" font-weight="700" fill="#0f172a">タイトルバーで、PR の新着と PC の状態が分かる</text>
+  <text x="32" y="66" font-size="13" fill="#475569">システムモニタには、容量の解析や整理・復旧の機能もそろっています</text>
+
+  <!-- 左上：タイトルバー -->
+  <rect x="32" y="112" width="420" height="40" rx="8" fill="#101211" stroke="#2E3832"/>
+  <text x="48" y="137" font-size="12.5" fill="#EEF4EF">Turtle AI Code Quartet Hub</text>
+  <rect x="261.5" y="125.5" width="13" height="13" rx="1" fill="none" stroke="#F2CA57" stroke-width="1.4"/>
+  <path d="M263.2,135 L264.8,133.6 L266.2,134.6 L268.2,128.3 L270.1,133 L271.6,133 L272.6,136.2 L273.6,136.2" fill="none" stroke="#F2CA57" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="268" cy="132" r="14" fill="none" stroke="#f59e0b" stroke-width="1.5"/>
+  <path d="M296,124 v11 M291,131 l5,5 l5,-5 M290,140 h12" fill="none" stroke="#9AA59E" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(317.6,125.4) scale(0.85)" d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z" fill="#9AA59E"/>
+  <circle cx="331.5" cy="138.5" r="3.6" fill="#ef4444" stroke="#101211"/>
+  <path d="M356.56,130.86 L358.34,131.11 L358.34,132.89 L356.56,133.14 L356.03,134.42 L357.11,135.85 L355.85,137.11 L354.42,136.03 L353.14,136.56 L352.89,138.34 L351.11,138.34 L350.86,136.56 L349.58,136.03 L348.15,137.11 L346.89,135.85 L347.97,134.42 L347.44,133.14 L345.66,132.89 L345.66,131.11 L347.44,130.86 L347.97,129.58 L346.89,128.15 L348.15,126.89 L349.58,127.97 L350.86,127.44 L351.11,125.66 L352.89,125.66 L353.14,127.44 L354.42,127.97 L355.85,126.89 L357.11,128.15 L356.03,129.58 Z" fill="none" stroke="#9AA59E" stroke-width="1.2" stroke-linejoin="round"/>
+  <circle cx="352" cy="132" r="2.2" fill="none" stroke="#9AA59E" stroke-width="1.2"/>
+  <text x="380" y="137" font-size="14" fill="#9AA59E" text-anchor="middle">?</text>
+  <path d="M404,132 h12 M428,126 l12,12 M440,126 l-12,12" stroke="#9AA59E" stroke-width="1.3" stroke-linecap="round"/>
+
+  <!-- 押すと右のシステムモニタが開く -->
+  <path d="M268,116 C268,84 444,82 476,116" fill="none" stroke="#d97706" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#mz-arrow)"/>
+
+  <!-- 1：PR 受信箱 -->
+  <line x1="324" y1="154" x2="324" y2="172" stroke="#94a3b8"/>
+  <circle cx="341" cy="166" r="9" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+  <text x="341" y="170" font-size="11" font-weight="700" fill="#0f172a" text-anchor="middle">1</text>
+  <text x="356" y="171" font-size="13" font-weight="700" fill="#0f172a">新着 PR は赤丸</text>
+  <text x="356" y="190" font-size="12" fill="#475569">約 3 分ごとに確認</text>
+
+  <!-- 2：システムモニタの色 -->
+  <line x1="268" y1="154" x2="268" y2="222" stroke="#94a3b8"/>
+  <circle cx="285" cy="218" r="9" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+  <text x="285" y="222" font-size="11" font-weight="700" fill="#0f172a" text-anchor="middle">2</text>
+  <text x="300" y="223" font-size="13" font-weight="700" fill="#0f172a">アイコンの色で PC の状態</text>
+  <circle cx="306" cy="239" r="5" fill="#45D483"/>
+  <text x="316" y="243.5" font-size="12.5" fill="#334155">正常</text>
+  <circle cx="358" cy="239" r="5" fill="#F2CA57"/>
+  <text x="368" y="243.5" font-size="12.5" fill="#334155">注意</text>
+  <circle cx="410" cy="239" r="5" fill="#ef4444"/>
+  <text x="420" y="243.5" font-size="12.5" fill="#334155">警告</text>
+  <text x="300" y="264" font-size="12" fill="#475569">押すとシステムモニタが開く</text>
+
+  <!-- 左下：GitHub ボタンの右クリック -->
+  <rect x="32" y="300" width="188" height="48" rx="8" fill="#171B19" stroke="#2E3832"/>
+  <rect x="44" y="310" width="40" height="28" rx="6" fill="#1D2420" stroke="#2E3832"/>
+  <path d="M56,319 h6 l2,2 h7 v9 h-15 z" fill="none" stroke="#9AA59E" stroke-width="1.2" stroke-linejoin="round"/>
+  <rect x="90" y="310" width="40" height="28" rx="6" fill="#123222" stroke="#45D483" stroke-width="1.5"/>
+  <path transform="translate(102,316) scale(1)" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" fill="#45D483"/>
+  <rect x="136" y="310" width="40" height="28" rx="6" fill="#1D2420" stroke="#2E3832"/>
+  <rect x="148" y="318" width="16" height="10" rx="1.5" fill="none" stroke="#9AA59E" stroke-width="1.2"/>
+  <path d="M152,331 h8" stroke="#9AA59E" stroke-width="1.2" stroke-linecap="round"/>
+  <rect x="150" y="338" width="150" height="160" rx="8" fill="#171B19" stroke="#2E3832"/>
+  <text x="166" y="361" font-size="12" fill="#EEF4EF">Code</text>
+  <text x="166" y="385" font-size="12" fill="#EEF4EF">Issues</text>
+  <rect x="156" y="393" width="138" height="24" rx="5" fill="#1D2420"/>
+  <text x="166" y="409" font-size="12" fill="#EEF4EF">Pull Requests</text>
+  <text x="166" y="433" font-size="12" fill="#EEF4EF">Actions</text>
+  <text x="166" y="457" font-size="12" fill="#EEF4EF">Projects</text>
+  <text x="166" y="481" font-size="12" fill="#EEF4EF">Settings</text>
+  <path d="M122,333 l0,15 l3.6,-3.6 l2.6,5.8 l2.6,-1.1 l-2.5,-5.6 l5.2,0 z" fill="#ffffff" stroke="#0f172a" stroke-width="1" stroke-linejoin="round"/>
+  <circle cx="325" cy="352" r="9" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+  <text x="325" y="356" font-size="11" font-weight="700" fill="#0f172a" text-anchor="middle">3</text>
+  <text x="340" y="357" font-size="13" font-weight="700" fill="#0f172a">GitHub ボタン</text>
+  <text x="340" y="378" font-size="12.5" fill="#334155">右クリックで</text>
+  <text x="340" y="396" font-size="12.5" fill="#334155">6 ページへ直行</text>
+  <text x="340" y="420" font-size="12" fill="#64748b">左クリックは</text>
+  <text x="340" y="437" font-size="12" fill="#64748b">リポジトリのトップ</text>
+
+  <!-- 右：システムモニタ -->
+  <rect x="480" y="100" width="448" height="380" rx="10" fill="#101211" stroke="#2E3832"/>
+  <text x="498" y="128" font-size="14" font-weight="700" fill="#EEF4EF">システムモニタ</text>
+  <text x="498" y="146" font-size="11" fill="#9AA59E">メモリ・CPU・ドライブ・各フォルダの使用状況</text>
+  <rect x="858" y="114" width="54" height="24" rx="6" fill="#1D2420" stroke="#2E3832"/>
+  <text x="885" y="130" font-size="11.5" fill="#EEF4EF" text-anchor="middle">再計測</text>
+
+  <rect x="496" y="158" width="204" height="58" rx="8" fill="#171B19" stroke="#2E3832"/>
+  <text x="510" y="178" font-size="11.5" fill="#9AA59E">メモリ使用量</text>
+  <text x="688" y="181" font-size="17" font-weight="700" fill="#F2CA57" text-anchor="end">78.4%</text>
+  <rect x="510" y="198" width="178" height="6" rx="3" fill="#26302A"/>
+  <rect x="510" y="198" width="140" height="6" rx="3" fill="#F2CA57"/>
+  <rect x="708" y="158" width="204" height="58" rx="8" fill="#171B19" stroke="#2E3832"/>
+  <text x="722" y="178" font-size="11.5" fill="#9AA59E">CPU使用率</text>
+  <text x="900" y="181" font-size="17" font-weight="700" fill="#45D483" text-anchor="end">21.0%</text>
+  <rect x="722" y="198" width="178" height="6" rx="3" fill="#26302A"/>
+  <rect x="722" y="198" width="37" height="6" rx="3" fill="#45D483"/>
+
+  <rect x="496" y="226" width="416" height="50" rx="8" fill="#171B19" stroke="#2E3832"/>
+  <text x="510" y="246" font-size="12.5" font-weight="700" fill="#EEF4EF">ディスク整理</text>
+  <text x="510" y="265" font-size="11" fill="#9AA59E">古いバージョンやインストーラーを確認</text>
+  <rect x="816" y="238" width="86" height="26" rx="6" fill="#1D2420" stroke="#2E3832"/>
+  <text x="859" y="255" font-size="11" fill="#EEF4EF" text-anchor="middle">確認して整理…</text>
+
+  <rect x="496" y="284" width="416" height="50" rx="8" fill="#171B19" stroke="#2E3832"/>
+  <text x="510" y="304" font-size="12.5" font-weight="700" fill="#EEF4EF">VS Code の終了・復旧</text>
+  <text x="510" y="323" font-size="11" fill="#9AA59E">更新を妨げている残留プロセスを確認</text>
+  <rect x="816" y="296" width="86" height="26" rx="6" fill="#1D2420" stroke="#2E3832"/>
+  <text x="859" y="313" font-size="11" fill="#EEF4EF" text-anchor="middle">確認して終了…</text>
+
+  <text x="498" y="358" font-size="12.5" font-weight="700" fill="#EEF4EF">各フォルダの使用量</text>
+  <text x="510" y="386" font-size="11.5" fill="#EEF4EF">VS Code</text>
+  <rect x="650" y="380" width="150" height="6" rx="3" fill="#26302A"/>
+  <rect x="650" y="380" width="120" height="6" rx="3" fill="#4FB4E8"/>
+  <text x="856" y="386" font-size="11.5" fill="#C9D3CC" text-anchor="end">6.8 GB</text>
+  <rect x="866" y="370" width="32" height="24" rx="6" fill="#1D2420" stroke="#2E3832"/>
+  <circle cx="880" cy="380" r="4.5" fill="none" stroke="#EEF4EF" stroke-width="1.3"/>
+  <path d="M883.5,383.5 l4,4" stroke="#EEF4EF" stroke-width="1.5" stroke-linecap="round"/>
+  <rect x="862" y="366" width="40" height="32" rx="8" fill="none" stroke="#f59e0b" stroke-width="1.5"/>
+  <circle cx="912" cy="356" r="9" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+  <text x="912" y="360" font-size="11" font-weight="700" fill="#0f172a" text-anchor="middle">4</text>
+
+  <text x="510" y="418" font-size="11.5" fill="#EEF4EF">Antigravity IDE</text>
+  <rect x="650" y="412" width="150" height="6" rx="3" fill="#26302A"/>
+  <rect x="650" y="412" width="40" height="6" rx="3" fill="#B488E8"/>
+  <text x="856" y="418" font-size="11.5" fill="#C9D3CC" text-anchor="end">2.1 GB</text>
+  <rect x="866" y="402" width="32" height="24" rx="6" fill="#1D2420" stroke="#2E3832"/>
+  <circle cx="880" cy="412" r="4.5" fill="none" stroke="#9AA59E" stroke-width="1.3"/>
+  <path d="M883.5,415.5 l4,4" stroke="#9AA59E" stroke-width="1.5" stroke-linecap="round"/>
+
+  <text x="510" y="450" font-size="11.5" fill="#EEF4EF">Hub データ</text>
+  <rect x="650" y="444" width="150" height="6" rx="3" fill="#26302A"/>
+  <rect x="650" y="444" width="10" height="6" rx="3" fill="#45D483"/>
+  <text x="856" y="450" font-size="11.5" fill="#C9D3CC" text-anchor="end">0.4 GB</text>
+  <rect x="866" y="434" width="32" height="24" rx="6" fill="#1D2420" stroke="#2E3832"/>
+  <circle cx="880" cy="444" r="4.5" fill="none" stroke="#9AA59E" stroke-width="1.3"/>
+  <path d="M883.5,447.5 l4,4" stroke="#9AA59E" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- 4：虫眼鏡（容量解析） -->
+  <circle cx="490" cy="500" r="9" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+  <text x="490" y="504" font-size="11" font-weight="700" fill="#0f172a" text-anchor="middle">4</text>
+  <text x="506" y="505" font-size="12.5" fill="#334155">虫眼鏡で、容量の内訳と増えた原因を診断コード（例：V3）で表示</text>
+</svg>
