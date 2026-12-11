@@ -8,7 +8,7 @@ using TurtleAIQuartetHub.Panel.Services;
 // 「通知を解析」の判定と修復。実際の受け口（実行中のハブ）へは送らず、試験送信の結果は合成して渡す。
 internal static class AiNotifyDiagnosticsTests
 {
-    public const int Count = 47;
+    public const int Count = 54;
 
     private const string HealthyCheckOutput =
         "LANG=FullLanguage\nPSVERSION=5.1.26100.1\nPOLICY=MachinePolicy:Undefined\nPOLICY=UserPolicy:Undefined\n"
@@ -18,6 +18,7 @@ internal static class AiNotifyDiagnosticsTests
     {
         CheckProbeRegistry(failures);
         CheckParsers(failures);
+        CheckCalendarIndependence(failures);
         await CheckProcessRunnerAsync(failures);
 
         var root = Path.Combine(Path.GetTempPath(), "turtle-notify-diagnostics-" + Guid.NewGuid().ToString("N"));
@@ -28,6 +29,7 @@ internal static class AiNotifyDiagnosticsTests
             CheckRegistrationsAndFixes(failures, Path.Combine(root, "fixes"));
             CheckToolPolicies(failures, Path.Combine(root, "policies"));
             CheckLog(failures, Path.Combine(root, "log"));
+            CheckVsCode(failures, Path.Combine(root, "vscode"));
         }
         finally
         {
@@ -96,16 +98,40 @@ internal static class AiNotifyDiagnosticsTests
 
         var log = AiNotifyDiagnosticsService.SummarizeLog(
         [
+            "[2026-12-10T18:32:00.0000000+09:00] [INFO] AI event: copilot agentStop (end_turn) […aaaa1111] -> B:Done",
             "[2026-12-11T09:00:01.0000000+09:00] [INFO] AI event: claude UserPromptSubmit […6ffc2354] -> D:Working",
             "[2026-12-11T09:05:02.0000000+09:00] [INFO] AI event unmatched: copilot agentStop (end_turn) […b8c4414b] cwd=c:\\other\\repo",
             "[2026-12-11T09:05:40.0000000+09:00] [INFO] AI event unmatched: copilot sessionEnd (user_exit) […b8c4414b] cwd=c:\\closed",
             "[2026-12-11T09:06:03.0000000+09:00] [INFO] AI event ignored: codex PermissionRequest",
             "[2026-12-11T09:07:04.0000000+09:00] [INFO] AI notify analysis probe received (pipe)."
-        ]);
+        ], Today.Date);
         Check(failures, "今日のログから、表示に使った・合わない（うち開始・完了）・使わない知らせを数え、試験の知らせは数えない",
             log is { Matched: 1, Unmatched: 2, UnmatchedDisplay: 1, Ignored: 1 } && log.LastMatchedTime == "09:00"
+            && log.LastByTool["copilot"].EventName == "sessionEnd" && log.LastByTool["claude"].At.Hour == 9
+            && log.LastByTool["codex"].EventName == "PermissionRequest" && log.LastAny!.Tool == "codex"
             && log.LastUnmatchedCwd == @"c:\other\repo" && log.LastUnmatchedTime == "09:05"
             && log.LastMatched.StartsWith("claude UserPromptSubmit", StringComparison.Ordinal));
+    }
+
+    private static void CheckCalendarIndependence(List<string> failures)
+    {
+        // 地域設定で和暦を選んだ PC でも、ログの「今日」を取り違えない（yyyy が元号の年にならない）。
+        var original = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            var japanese = new System.Globalization.CultureInfo("ja-JP");
+            japanese.DateTimeFormat.Calendar = new System.Globalization.JapaneseCalendar();
+            System.Globalization.CultureInfo.CurrentCulture = japanese;
+            var summary = AiNotifyDiagnosticsService.SummarizeLog(
+                ["[2026-12-11T09:00:01.0000000+09:00] [INFO] AI event: claude Stop […6ffc2354] -> D:Done"], Today.Date);
+            Check(failures, "和暦の地域設定でも、ログの今日の知らせを数え、本日分のログの日付を西暦で照合する",
+                summary.Matched == 1 && summary.LastMatchedTime == "09:00"
+                && DiagnosticLog.FormatLineDate(Today) == "2026-12-11");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
     }
 
     private static async Task CheckProcessRunnerAsync(List<string> failures)
@@ -404,6 +430,17 @@ internal static class AiNotifyDiagnosticsTests
         Check(failures, "試験送信は届くのに今日の知らせが 0 件なら N61（AI ツール側）。経路が壊れているときは N61 を出さない",
             Find(none, "N61") is { Level: SystemHealthLevel.Warning } && !Codes(noneButBroken).Contains("N61"));
 
+        var stoppedSinceYesterday = AiNotifyDiagnosticsService.Analyze(installer, Env(home, workspace, log:
+        [
+            "[2026-12-10T18:32:00.0000000+09:00] [INFO] AI event: claude Stop […12345678] -> A:Done"
+        ]), HealthyProbes());
+        Check(failures, "今日 0 件の N61 は、最後に届いた日時（昨日など）を示し、ツールの画面での確認手順を案内する",
+            Find(stoppedSinceYesterday, "N61") is { } finding61
+            && finding61.Cause.Contains("12/10 18:32（Stop）", StringComparison.Ordinal)
+            && finding61.Remedy.Contains("hooks", StringComparison.Ordinal)
+            && stoppedSinceYesterday.Checks.Any(check => check.Name.StartsWith("ツールごとの最後の知らせ", StringComparison.Ordinal)
+                && check.Result.Contains("Claude Code: 12/10 18:32（Stop）", StringComparison.Ordinal)));
+
         var noSlots = AiNotifyDiagnosticsService.Analyze(installer, Env(home, workspace, openSlots: false), HealthyProbes());
         Check(failures, "ウィンドウを開いているスロットが無ければ N62", Find(noSlots, "N62") is not null);
 
@@ -412,6 +449,75 @@ internal static class AiNotifyDiagnosticsTests
         Check(failures, "見つかった問題は要対処を先に、同じ段階はコード番号順に並べ、キーワードはその順で重複しない",
             ordered.Findings.Select(finding => finding.Code).SequenceEqual(["N2", "N3", "N16", "N61"])
             && ordered.KeywordText == "N2・N3・N16・N61" && ordered.Level == SystemHealthLevel.Critical);
+    }
+
+    private static void CheckVsCode(List<string> failures, string home)
+    {
+        var installer = CreateInstalled(home, ".claude", ".copilot");
+        var workspace = Directory.CreateDirectory(Path.Combine(home, "work")).FullName;
+
+        // 新しい配置（インストール先\<版ごとのフォルダ>\resources\app）。新しい版のフォルダの作成日時が更新日時。
+        var root = Path.Combine(home, "LocalAppData", "Programs", "Microsoft VS Code");
+        var oldApp = Directory.CreateDirectory(Path.Combine(root, "aaaa111111", "resources", "app")).FullName;
+        File.WriteAllText(Path.Combine(oldApp, "package.json"), "{ \"version\": \"1.149.0\" }");
+        Directory.SetCreationTime(Path.Combine(root, "aaaa111111"), new DateTime(2026, 12, 1, 8, 0, 0));
+        var newApp = Directory.CreateDirectory(Path.Combine(root, "bbbb222222", "resources", "app")).FullName;
+        File.WriteAllText(Path.Combine(newApp, "package.json"), "{ \"version\": \"1.150.0\" }");
+        Directory.CreateDirectory(Path.Combine(newApp, "extensions", "copilot"));
+        File.WriteAllText(Path.Combine(newApp, "extensions", "copilot", "package.json"), "{ \"name\": \"copilot-chat\", \"version\": \"0.78.0\" }");
+        Directory.SetCreationTime(Path.Combine(root, "bbbb222222"), new DateTime(2026, 12, 11, 1, 28, 0));
+        Directory.CreateDirectory(Path.Combine(home, ".vscode", "extensions"));
+        var claudeInstalled = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.FromHours(9)).ToUnixTimeMilliseconds();
+        File.WriteAllText(Path.Combine(home, ".vscode", "extensions", "extensions.json"),
+            "[{\"identifier\":{\"id\":\"anthropic.claude-code\"},\"version\":\"2.1.341\",\"metadata\":{\"installedTimestamp\":" + claudeInstalled + "}},"
+            + "{\"identifier\":{\"id\":\"ms-python.python\"},\"version\":\"1.0.0\"}]");
+
+        var environment = Env(home, workspace);
+        var components = AiNotifyDiagnosticsService.DetectComponents(environment);
+        Check(failures, "VS Code は新しい版のフォルダ、内蔵 Copilot、フックを起動する拡張機能の版と入れ替わった日時を読む（関係ない拡張機能は読まない）",
+            components.Count == 3
+            && components[0] is { Tool: "copilot", Version: "1.150.0" } vsCode && vsCode.UpdatedAt!.Value.Day == 11
+            && components[1] is { Tool: "copilot", Version: "0.78.0" }
+            && components[2] is { Tool: "claude", Version: "2.1.341" } claude && claude.UpdatedAt!.Value.ToUnixTimeMilliseconds() == claudeInstalled);
+
+        var stalled = AiNotifyDiagnosticsService.Analyze(installer, Env(home, workspace, log:
+        [
+            "[2026-12-10T18:32:00.0000000+09:00] [INFO] AI event: copilot agentStop (end_turn) […aaaa1111] -> A:Done",
+            "[2026-12-11T09:00:00.0000000+09:00] [INFO] AI event: claude Stop […12345678] -> A:Done"
+        ]), HealthyProbes());
+        Check(failures, "VS Code の更新のあとから Copilot の知らせが止まっていれば N63（更新のあとも届いている Claude は出さない）",
+            Find(stalled, "N63") is { Level: SystemHealthLevel.Warning } finding63
+            && finding63.Cause.Contains("GitHub Copilot: 最後の知らせ 12/10 18:32（agentStop）", StringComparison.Ordinal)
+            && finding63.Cause.Contains("1.150.0", StringComparison.Ordinal)
+            && !finding63.Cause.Contains("Claude Code:", StringComparison.Ordinal)
+            && stalled.Checks.Any(check => check.Name.StartsWith("VS Code の版", StringComparison.Ordinal) && check.Result.StartsWith("1.150.0", StringComparison.Ordinal)));
+
+        var afterUpdate = AiNotifyDiagnosticsService.Analyze(installer, Env(home, workspace, log:
+        [
+            "[2026-12-11T09:00:00.0000000+09:00] [INFO] AI event: copilot agentStop (end_turn) […aaaa1111] -> A:Done"
+        ]), HealthyProbes());
+        Check(failures, "更新のあとにも届いていれば N63 を出さない", !Codes(afterUpdate).Contains("N63"));
+
+        var dormant = AiNotifyDiagnosticsService.Analyze(installer, Env(home, workspace, log:
+        [
+            "[2026-12-04T00:34:00.0000000+09:00] [INFO] AI event: copilot agentStop (end_turn) […aaaa1111] -> A:Done",
+            "[2026-12-11T09:00:00.0000000+09:00] [INFO] AI event: claude Stop […12345678] -> A:Done"
+        ]), HealthyProbes());
+        Check(failures, "更新より 3 日以上前から使っていなかったツールは N63 にしない（拡張機能の頻繁な更新で誤って出さない）",
+            !Codes(dormant).Contains("N63"));
+
+        Directory.CreateDirectory(Path.Combine(home, "AppData", "Code", "User"));
+        File.WriteAllText(Path.Combine(home, "AppData", "Code", "User", "settings.json"), "{\n  // コメント\n  \"chat.useHooks\": false,\n}");
+        var setting = AiNotifyDiagnosticsService.Analyze(installer, Env(home, workspace), HealthyProbes());
+        File.Delete(Path.Combine(home, "AppData", "Code", "User", "settings.json"));
+        var policy = AiNotifyDiagnosticsService.Analyze(installer, Env(home, workspace, policies: new()
+        {
+            [@"HKLM|SOFTWARE\Policies\Microsoft\VSCode"] = new() { ["ChatHooks"] = "0" }
+        }), HealthyProbes());
+        Check(failures, "VS Code のユーザー設定 chat.useHooks: false と、ポリシー ChatHooks の無効化は N54（注意・修復しない）",
+            Find(setting, "N54") is { Level: SystemHealthLevel.Warning, CanFix: false } fromSetting
+            && fromSetting.Cause.Contains("chat.useHooks: false", StringComparison.Ordinal)
+            && Find(policy, "N54") is { } fromPolicy && fromPolicy.Cause.Contains("ChatHooks", StringComparison.Ordinal));
     }
 
     // ---------------------------------------------------------------- 補助
@@ -455,17 +561,22 @@ internal static class AiNotifyDiagnosticsTests
             GetEnvironmentVariable = name => values.TryGetValue(name, out var value) ? value : null,
             ProgramFilesDirectory = Path.Combine(home, "ProgramFiles"),
             ProgramDataDirectory = Path.Combine(home, "ProgramData"),
+            LocalAppDataDirectory = Path.Combine(home, "LocalAppData"),
+            AppDataDirectory = Path.Combine(home, "AppData"),
+            Now = Today,
             SystemDirectory = system,
             ReadPolicyValues = (hive, subKey) => policies is not null && policies.TryGetValue($"{hive}|{subKey}", out var found)
                 ? found
                 : new Dictionary<string, string>(),
             IsElevated = elevated,
             OtherHubProcessCount = otherHubs,
-            TodayLogLines = log ?? ["[2026-12-11T09:00:00.0000000+09:00] [INFO] AI event: claude Stop […12345678] -> A:Done"],
+            LogLines = log ?? ["[2026-12-11T09:00:00.0000000+09:00] [INFO] AI event: claude Stop […12345678] -> A:Done"],
             SlotCount = 4,
             OpenSlots = openSlots ? [("A", workspace)] : []
         };
     }
+
+    private static readonly DateTimeOffset Today = new(2026, 12, 11, 12, 0, 0, TimeSpan.FromHours(9));
 
     private static AiNotifyProbeResults HealthyProbes() => new(
         true,

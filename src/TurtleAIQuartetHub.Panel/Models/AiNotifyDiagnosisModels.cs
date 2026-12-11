@@ -115,6 +115,15 @@ public sealed record AiNotifyDiagnosis(
     }
 }
 
+/// <summary>
+/// AI ツールが動く土台（VS Code 本体・拡張機能）の版と、この PC で入れ替わった日時。
+/// Tool は、その土台がフックを起動するツール（copilot / claude / codex）。更新のあとに知らせが止まったかを見るのに使う。
+/// </summary>
+public sealed record AiToolComponent(string Tool, string Name, string Version, DateTimeOffset? UpdatedAt, string Source);
+
+/// <summary>ハブのログに残っている AI の知らせ 1 件（時刻・ツール・出来事の名前）。</summary>
+public sealed record AiNotifyLoggedEvent(DateTimeOffset At, string Tool, string EventName);
+
 /// <summary>外部プロセス（PowerShell・Git Bash）を 1 回動かした結果。</summary>
 public sealed record AiNotifyProcessRun(
     bool Started,
