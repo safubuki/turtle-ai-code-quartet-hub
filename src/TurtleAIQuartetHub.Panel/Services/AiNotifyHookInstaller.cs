@@ -17,6 +17,18 @@ public enum AiNotifyHookStatus
 
 public sealed record AiNotifyHookToolResult(string Tool, string DisplayName, AiNotifyHookStatus Status, string Message);
 
+/// <summary>
+/// 登録済みのフックが、今の版のハブが書く内容（イベントの一覧と通知スクリプトのパス）と同じか。
+/// 解析で「設定済み」でも古い登録や足りないイベントがないかを確かめるために使う。
+/// </summary>
+public sealed record AiNotifyHookRegistrationReport(
+    string Tool,
+    string DisplayName,
+    string SettingsPath,
+    AiNotifyHookStatus Status,
+    bool IsCurrent,
+    string Detail);
+
 // Claude Code / Codex / GitHub Copilot / Grok / Antigravity のユーザー設定へ、応答の開始・完了をハブへ知らせるフックを足し引きする。
 // 既存の設定は残し、ハブが足した項目（通知スクリプトのパスを含むコマンド）だけを扱う。
 public sealed class AiNotifyHookInstaller
@@ -34,7 +46,7 @@ public sealed class AiNotifyHookInstaller
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private static readonly JsonDocumentOptions ReadOptions = new()
+    internal static readonly JsonDocumentOptions ReadOptions = new()
     {
         CommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true
@@ -76,6 +88,203 @@ public sealed class AiNotifyHookInstaller
     public string GrokHooksPath => Path.Combine(_homeDirectory, ".grok", "hooks", CopilotHookFileName);
 
     public string AntigravityHooksPath => Path.Combine(_homeDirectory, ".gemini", "config", "hooks.json");
+
+    public string HomeDirectory => _homeDirectory;
+
+    // 解析で、別の場所（CLAUDE_CONFIG_DIR など）の設定にハブの項目があるかを確かめる。
+    // 読み取りだけで、ファイルやフォルダは作らない。読めないときは false。
+    public static bool FileHasHubCommand(string path)
+    {
+        try
+        {
+            return File.Exists(path) && IsHubCommandText(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    // JSON の形に関係なく、通知スクリプトを呼ぶ文字列が含まれているか（パスの区切りは / でも \ でもよい）。
+    private static bool IsHubCommandText(string text) =>
+        text.Contains(ScriptFolderName, StringComparison.OrdinalIgnoreCase)
+        && text.Contains(ScriptFileName, StringComparison.OrdinalIgnoreCase);
+
+    // 登録済みのフックが、今の版で書く内容と同じかを確かめる。読み取りだけで、ファイルは変えない。
+    public IReadOnlyList<AiNotifyHookRegistrationReport> InspectRegistrations(IReadOnlyList<AiNotifyHookToolResult>? statuses = null)
+    {
+        statuses ??= GetStatus();
+        return statuses.Select(Inspect).ToList();
+
+        AiNotifyHookRegistrationReport Inspect(AiNotifyHookToolResult status)
+        {
+            var path = status.Tool switch
+            {
+                "claude" => ClaudeSettingsPath,
+                "codex" => CodexHooksPath,
+                "copilot" => CopilotHookPath,
+                "grok" => GrokHooksPath,
+                _ => AntigravityHooksPath
+            };
+            if (status.Status != AiNotifyHookStatus.Installed)
+            {
+                return new AiNotifyHookRegistrationReport(status.Tool, status.DisplayName, path, status.Status, false, status.Message);
+            }
+
+            try
+            {
+                var detail = status.Tool switch
+                {
+                    "copilot" => string.Equals(File.ReadAllText(CopilotHookPath), BuildCopilotHookFileText(), StringComparison.Ordinal)
+                        ? string.Empty
+                        : "専用ファイルの内容が今の版と違います",
+                    "antigravity" => DescribeRegistrationDifference(
+                        "antigravity", AntigravityEvents, ReadAntigravityHubRegistrations(out var enabled), enabled),
+                    _ => DescribeRegistrationDifference(
+                        status.Tool, GetExpectedEvents(status.Tool), ReadStandardHubRegistrations(path), enabled: true)
+                };
+                return new AiNotifyHookRegistrationReport(status.Tool, status.DisplayName, path, status.Status, detail.Length == 0, detail);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return new AiNotifyHookRegistrationReport(status.Tool, status.DisplayName, path, AiNotifyHookStatus.Error, false, "設定ファイルを読めません");
+            }
+        }
+    }
+
+    internal static IReadOnlyList<string> GetExpectedEvents(string tool) => tool switch
+    {
+        "claude" => ClaudeEvents,
+        "codex" => CodexEvents,
+        "copilot" => CopilotEvents,
+        "grok" => GrokEvents,
+        "antigravity" => AntigravityEvents,
+        _ => []
+    };
+
+    private string DescribeRegistrationDifference(
+        string tool,
+        IReadOnlyList<string> expectedEvents,
+        IReadOnlyList<(string Event, string Command)> actual,
+        bool enabled)
+    {
+        var expected = expectedEvents.Select(hookEvent => (hookEvent, BuildCommand(tool, hookEvent))).ToHashSet();
+        var actualSet = actual.ToHashSet();
+        var missing = expectedEvents
+            .Where(hookEvent => !actualSet.Contains((hookEvent, BuildCommand(tool, hookEvent))))
+            .ToList();
+        var stale = actual.Count(item => !expected.Contains(item));
+        var duplicated = actual.Count - actualSet.Count;
+        var parts = new List<string>();
+        if (missing.Count > 0) parts.Add($"足りない知らせ: {string.Join(", ", missing)}");
+        if (stale > 0) parts.Add($"古い登録（通知先のパスや知らせの種類が今と違う）: {stale} 件");
+        if (duplicated > 0) parts.Add($"重複した登録: {duplicated} 件");
+        if (!enabled) parts.Add("ハブのフックが無効（enabled が false）になっています");
+        return string.Join("／", parts);
+    }
+
+    private static List<(string Event, string Command)> ReadStandardHubRegistrations(string path)
+    {
+        var result = new List<(string, string)>();
+        if (JsonNode.Parse(File.ReadAllText(path), documentOptions: ReadOptions) is not JsonObject root
+            || root["hooks"] is not JsonObject hooks)
+        {
+            return result;
+        }
+
+        foreach (var (eventName, node) in hooks)
+        {
+            if (node is not JsonArray groups) continue;
+            foreach (var handler in groups.OfType<JsonObject>()
+                         .Select(group => group["hooks"]).OfType<JsonArray>()
+                         .SelectMany(handlers => handlers.OfType<JsonObject>()))
+            {
+                var command = ReadCommand(handler);
+                if (IsHubCommand(command)) result.Add((eventName, command!));
+            }
+        }
+
+        return result;
+    }
+
+    private List<(string Event, string Command)> ReadAntigravityHubRegistrations(out bool enabled)
+    {
+        enabled = true;
+        var result = new List<(string, string)>();
+        if (JsonNode.Parse(File.ReadAllText(AntigravityHooksPath), documentOptions: ReadOptions) is not JsonObject root)
+        {
+            return result;
+        }
+
+        foreach (var (hookName, hookNode) in root)
+        {
+            if (hookNode is not JsonObject namedHook) continue;
+            var before = result.Count;
+            foreach (var (eventName, eventNode) in namedHook)
+            {
+                if (eventNode is not JsonArray handlers) continue;
+                foreach (var handler in handlers.OfType<JsonObject>())
+                {
+                    var command = ReadCommand(handler);
+                    if (IsHubCommand(command)) result.Add((eventName, command!));
+                }
+            }
+
+            if (result.Count > before
+                && namedHook["enabled"] is JsonValue flag && flag.TryGetValue<bool>(out var isEnabled) && !isEnabled)
+            {
+                enabled = false;
+            }
+        }
+
+        return result;
+    }
+
+    // ~/.claude/settings.json の "disableAllHooks": true は、ハブを含むすべてのフックを止める。
+    // 解析の修復から呼び、キーだけを取り除く（ほかの設定は残し、書き換え前の内容を .turtle-hub-backup に残す）。
+    public bool RemoveClaudeDisableAllHooks()
+    {
+        if (!TryLoadRootJsonObject(ClaudeSettingsPath, createIfMissing: false, out var root, out var originalText)
+            || root["disableAllHooks"] is not JsonValue value
+            || !value.TryGetValue<bool>(out var disabled)
+            || !disabled)
+        {
+            return false;
+        }
+
+        root.Remove("disableAllHooks");
+        WriteWithBackup(ClaudeSettingsPath, originalText, root.ToJsonString(WriteOptions) + Environment.NewLine);
+        return true;
+    }
+
+    public static bool ReadDisableAllHooks(string path)
+    {
+        try
+        {
+            return File.Exists(path)
+                && JsonNode.Parse(File.ReadAllText(path), documentOptions: ReadOptions) is JsonObject root
+                && root["disableAllHooks"] is JsonValue value
+                && value.TryGetValue<bool>(out var disabled)
+                && disabled;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    public bool IsScriptCurrent()
+    {
+        try
+        {
+            return File.Exists(ScriptPath)
+                && string.Equals(File.ReadAllText(ScriptPath), NotifyScript, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     // 保存先の確認は読み取りだけ。未導入ツールのフォルダやフックを暗黙に作らない。
     public IReadOnlyList<AiNotifyHookLocation> GetSettingsLocations(IReadOnlyList<AiNotifyHookToolResult>? statuses = null)

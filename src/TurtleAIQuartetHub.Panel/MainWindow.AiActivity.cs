@@ -18,6 +18,13 @@ public partial class MainWindow
     // パイプ経由の通知。パネルを前面に出す通常の外部コマンドとは分け、作業の邪魔をしない。
     private void HandleAiHookEvent(string[] args)
     {
+        // 通知の解析が送る試験の知らせ。スロットの表示は変えず、待っている解析へ届いたことだけを伝える。
+        if (_aiNotifyProbeRegistry.TryAccept(args))
+        {
+            DiagnosticLog.Write(LogLevel.Info, $"AI notify analysis probe received ({(args.Length > 5 ? args[5] : string.Empty)}).");
+            return;
+        }
+
         var hookEvent = AiHookEventParser.TryParse(args);
         if (hookEvent is null)
         {

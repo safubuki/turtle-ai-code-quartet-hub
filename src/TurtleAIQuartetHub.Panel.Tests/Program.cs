@@ -67,6 +67,7 @@ TitleBarIndicatorTests.Run(failures);
 DataFolderDiagnosticsTests.Run(failures);
 await AiActivityTests.RunAsync(failures);
 AiHookLocationTests.Run(failures);
+await AiNotifyDiagnosticsTests.RunAsync(failures);
 AiOrbitGlowTests.Run(failures);
 AiDoneFireflyTests.Run(failures);
 await PublishStopPanelTests.RunAsync(failures);
@@ -109,6 +110,7 @@ Console.WriteLine($"タイトルバーの状態表示・控えのフォルダ変
 Console.WriteLine($"容量の解析（診断コード）のチェックに合格しました ({DataFolderDiagnosticsTests.Count}/{DataFolderDiagnosticsTests.Count})。");
 Console.WriteLine($"AI の作業通知（状態・スロット特定・フック設定）のチェックに合格しました ({AiActivityTests.Count}/{AiActivityTests.Count})。");
 Console.WriteLine($"AI フックの保存先・閲覧チェックに合格しました ({AiHookLocationTests.Count}/{AiHookLocationTests.Count})。");
+Console.WriteLine($"AI の作業通知の解析・修復のチェックに合格しました ({AiNotifyDiagnosticsTests.Count}/{AiNotifyDiagnosticsTests.Count})。");
 Console.WriteLine($"AI 作業中 LED 周回エフェクトのチェックに合格しました ({AiOrbitGlowTests.Count}/{AiOrbitGlowTests.Count})。");
 Console.WriteLine($"AI 完了ホタル点滅・IDE/CLI 枠切り抜きのチェックに合格しました ({AiDoneFireflyTests.Count}/{AiDoneFireflyTests.Count})。");
 Console.WriteLine($"配布ビルド前のアプリ自動終了チェックに合格しました ({PublishStopPanelTests.Count}/{PublishStopPanelTests.Count})。");

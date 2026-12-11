@@ -87,6 +87,7 @@ Claude Code / Codex / GitHub Copilot / Grok / Antigravity の**公式フック�
 1. タイトルバーの歯車アイコンから設定を開き、**「AI の作業通知」→ `フックを設定`** を押します。
 2. **Codex** は初回に CLI の `/hooks` で承認してください。**Grok** と **Antigravity** は設定後、開いているセッションやウィンドウを開き直すと反映されます。
 3. 各行の `フォルダ` / `設定を見る` から実ファイルを確認でき、`仕組みを見る` からオフライン図解ガイドをアプリ内で閲覧できます。設定先の詳細やツールごとの挙動差は [AI の作業通知：フック設定と通知の流れ](docs/guides/ai-notification-hooks.md) を参照してください。
+4. 作業中・完了が表示されないときは **`通知を解析`** を押します。ハブの受け口、PowerShell の実行制限（グループポリシー・制限付き言語モード・起動の遅さ）、Git Bash 経由の経路、各ツールの登録、`disableAllHooks` や管理者が配布する設定、今日届いた知らせを調べて診断コード（N13 など）で示し、通知スクリプトや登録の不足は `直せる問題を修復` で直せます。コードの意味は [AI の作業通知の解析 診断コード一覧](docs/guides/ai-notify-diagnostics.md) を参照してください。
 
 ---
 
@@ -354,6 +355,7 @@ Copy-Item .\config\turtle-ai-quartet-hub.example.json (Join-Path $configDir 'tur
 - [AI の作業通知：フック設定と通知の流れ](docs/guides/ai-notification-hooks.md) — 設定場所・通知経路・状態表示の SVG 図解ガイド
 - [UI アニメーション設計・実装ガイド](docs/guides/ui-animation-guide.md) — 起動／終了・モード切替・5 層遮蔽・5 重フェイルセーフの設計と WPF 実装原則
 - [容量の解析と診断コード](docs/guides/data-folder-diagnostics.md) — システムモニタの診断コード（H1・V3 等）の意味と対処
+- [AI の作業通知の解析と診断コード](docs/guides/ai-notify-diagnostics.md) — 「通知を解析」の診断コード（N13・N31 等）の意味・対処・修復の範囲
 - [複数アプリケーション起動対応 仕様書](docs/design/multi-application-launcher-spec.md) — IDE・CLI・補助アプリの設計仕様
 - [極小表示（円形オービット・ダイヤル）UI 設計メモ](docs/design/micro-mode-ui-concepts.md) — 採用した円形ダイヤルの仕様と案の比較
 
