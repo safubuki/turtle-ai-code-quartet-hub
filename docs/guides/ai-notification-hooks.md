@@ -159,7 +159,7 @@ Codex の `Interrupt` / `SessionEnd` が届いたときや、Antigravity でユ�
 5. 各行の「フォルダ」で保存先を開けます。「設定を見る」では、設定ファイルの原文を、読み取り専用で確認・コピーできます。
 6. カルテットハブで開いているローカルのフォルダに対して AI に指示し、バッジが変わるかを見ます。
 
-「設定済み」は、登録と通知スクリプトがあることの確認です。知らせが実際に届いたかは、バッジか、歯車の「ログを表示」で確認します。
+「設定済み」は、登録と通知スクリプトがあることの確認です。知らせが実際に届いたかは、バッジか、歯車の「ログを表示」で確認します。表示されないときは「通知を解析」で原因を調べられます（[届かないとき](#届かないとき)）。
 
 ファイルやフォルダがまだ無い行では、対応するボタンが押せません。ボタンにマウスを乗せると、理由が分かります。閲覧だけでは、ファイルもフォルダも作りません。大きい設定ファイルは、先頭の256Ki文字まで表示します。
 
@@ -206,6 +206,10 @@ Grok と Antigravity の `Stop`、および開始フックは、フックの出�
 
 ## 届かないとき
 
+まず歯車設定の「AI の作業通知」→ **「通知を解析」** を押します。受け口・PowerShell・各ツールの登録・AI ツール側の設定と管理ポリシー・今日届いた知らせを順に確かめ、原因を診断コード（N13 など）で示します。通知スクリプトや登録の不足、Claude Code の `disableAllHooks` は「直せる問題を修復」で直せます。コードの意味は [AI の作業通知の解析 診断コード一覧](ai-notify-diagnostics.md) にあります。
+
+手で確かめるときは、次の表を使います。
+
 | 確認すること | 見る場所 |
 |---|---|
 | カルテットハブが起動しているか | 止まっているあいだの知らせは、保存も再送もしません |
@@ -245,6 +249,7 @@ Grok と Antigravity の `Stop`、および開始フックは、フックの出�
 | [MainWindow.AiHookGuide.cs](../../src/TurtleAIQuartetHub.Panel/MainWindow.AiHookGuide.cs) | 設定枠の中でのガイド表示、戻る、スクロール位置の保持 |
 | [AiHookGuideView.xaml](../../src/TurtleAIQuartetHub.Panel/Views/AiHookGuideView.xaml) | カルテットハブの設定画面にある3タブ。通知の流れは、AIツール / フックのプログラム / カルテットハブと、名前付きパイプの一方通行 |
 | [MainWindow.xaml](../../src/TurtleAIQuartetHub.Panel/MainWindow.xaml) | 設定画面とバッジの表示 |
-| [AiActivityTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiActivityTests.cs) / [AiHookLocationTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiHookLocationTests.cs) | 出来事、状態、照合、設定の保持、閲覧の回帰確認 |
+| [AiNotifyDiagnosticsService.cs](../../src/TurtleAIQuartetHub.Panel/Services/AiNotifyDiagnosticsService.cs) / [MainWindow.AiNotifyDiagnostics.cs](../../src/TurtleAIQuartetHub.Panel/MainWindow.AiNotifyDiagnostics.cs) | 「通知を解析」の判定・試験送信・修復と、結果の画面。診断コードは [ai-notify-diagnostics.md](ai-notify-diagnostics.md) |
+| [AiActivityTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiActivityTests.cs) / [AiHookLocationTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiHookLocationTests.cs) / [AiNotifyDiagnosticsTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiNotifyDiagnosticsTests.cs) | 出来事、状態、照合、設定の保持、閲覧、解析と修復の回帰確認 |
 
 図はリポジトリ内の SVG です。拡大するときは、[色が変わるまでの5つ](../assets/ai-notification-who-moves.svg)、[状態とフック](../assets/ai-notification-hooks-basics.svg)、[カルテットハブへの届き方](../assets/ai-notification-to-app.svg)、[バッジの変化](../assets/ai-notification-states.svg)、[実装の経路](../assets/ai-notification-flow.svg) を直接開いてください。

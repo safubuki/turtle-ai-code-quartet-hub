@@ -4335,6 +4335,10 @@
                               Margin="8,0,0,0" Click="OpenAiHookGuideButton_Click"
                               Style="{StaticResource BaseButton}"
                               ToolTip="通知の流れと、設定・解除で変わる内容を図で確認" />
+                      <Button x:Name="AnalyzeAiNotifyButton" Content="通知を解析" MinWidth="110"
+                              Margin="8,0,0,0" Click="AnalyzeAiNotifyButton_Click"
+                              Style="{StaticResource BaseButton}"
+                              ToolTip="作業中・完了が表示されないときに、受け口・PowerShell・各ツールの登録・AI ツール側の制限を調べ、直せるものは修復します" />
                     </StackPanel>
                     <Expander x:Name="AiNotifyDetailsExpander" Header="通知の見方・補足" IsExpanded="False"
                               Tag="通知の見方と補足" Style="{StaticResource SystemMonitorFolderExpanderStyle}"
@@ -4345,6 +4349,7 @@
                         <TextBlock Text="• VS Code や Antigravity のチャットと CLI の両方が対象です。" Margin="0,3,0,0" TextWrapping="Wrap" />
                         <TextBlock Text="• 既存設定の保持やバックアップの扱いは「仕組みを見る」で確認できます。" Margin="0,3,0,0" TextWrapping="Wrap" />
                         <TextBlock Text="• パスの ~ はユーザーのホームフォルダです。完全なパスは行にマウスを合わせると確認できます。" Margin="0,3,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="• 作業中・完了が表示されないときは「通知を解析」で原因を調べられます。結果の記号（N13 など）を伝えると、原因と対処を特定できます。" Margin="0,3,0,0" TextWrapping="Wrap" />
                       </StackPanel>
                     </Expander>
                   </StackPanel>
@@ -5164,6 +5169,164 @@
                       Margin="0,0,8,0" Click="AiNotifySettingsFolderButton_Click" Style="{StaticResource BaseButton}" />
               <Button x:Name="CloseAiHookSettingsPreviewButton" Content="閉じる" MinWidth="88"
                       Click="CloseAiHookSettingsPreviewButton_Click" Style="{StaticResource BaseButton}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- AI の作業通知の解析結果。結論 → 伝えるときのキーワード → 修復の結果 → 見つかった問題（現象・原因・対処）→ 確認した内容 の順に並べる。
+         キーワード（N13・N31 など）の意味は docs/guides/ai-notify-diagnostics.md と対応する。 -->
+    <Border x:Name="AiNotifyAnalysisOverlay" Grid.RowSpan="5" Visibility="Collapsed"
+            Background="#96090B0A" Panel.ZIndex="25" KeyboardNavigation.TabNavigation="Cycle">
+      <Grid>
+        <Border Margin="14" Padding="16" MaxWidth="640"
+                MaxHeight="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource SubtractConverter}, ConverterParameter=44}"
+                Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrushSoft}"
+                BorderThickness="1" CornerRadius="12" VerticalAlignment="Center">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center"
+                             Margin="0,0,8,0" Foreground="{StaticResource AccentBrush}" />
+                  <TextBlock Text="AI の作業通知の解析" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
+                             Foreground="{StaticResource TextBrush}" />
+                </StackPanel>
+                <TextBlock x:Name="AiNotifyAnalysisStatusText" Margin="0,2,0,0" FontSize="11" TextWrapping="Wrap"
+                           Foreground="{StaticResource MutedTextBrush}" />
+              </StackPanel>
+              <Button x:Name="RerunAiNotifyAnalysisButton" Grid.Column="1" Content="再解析" Padding="10,4"
+                      Margin="0,0,8,0" VerticalAlignment="Top" Click="RerunAiNotifyAnalysisButton_Click"
+                      Style="{StaticResource BaseButton}" ToolTip="もう一度、試験の知らせを送って調べ直します" />
+              <Button Grid.Column="2" ToolTip="解析を閉じる" AutomationProperties.Name="解析を閉じる"
+                      Click="CloseAiNotifyAnalysisButton_Click" Style="{StaticResource ModalCloseButtonStyle}"
+                      VerticalAlignment="Top" />
+            </Grid>
+
+            <ScrollViewer x:Name="AiNotifyAnalysisScrollViewer" Grid.Row="1" Margin="0,10,0,0"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="0,0,4,0">
+                <!-- 修復の結果。修復のあとに解析し直している間も残し、何を変えたかを示す。 -->
+                <Border x:Name="AiNotifyAnalysisFixResultBorder" Visibility="Collapsed" Margin="0,0,0,10" Padding="12,8"
+                        Background="#14261C" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="8">
+                  <TextBlock x:Name="AiNotifyAnalysisFixResultText" FontSize="11.5" TextWrapping="Wrap"
+                             Foreground="{StaticResource TextBrush}" />
+                </Border>
+
+                <StackPanel x:Name="AiNotifyAnalysisResultPanel" Visibility="Collapsed">
+                  <!-- 結論。枠の色で 正常（緑）・注意（黄）・要対処（赤）を示す。 -->
+                  <Border x:Name="AiNotifyAnalysisConclusionBorder" Padding="12,10" Background="{StaticResource SurfaceAltBrush}"
+                          BorderThickness="1.5" CornerRadius="10">
+                    <StackPanel>
+                      <TextBlock x:Name="AiNotifyAnalysisConclusionText" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" />
+                      <TextBlock x:Name="AiNotifyAnalysisSummaryText" Margin="0,3,0,0" FontSize="11" TextWrapping="Wrap"
+                                 Foreground="{StaticResource MutedTextBrush}" />
+                      <Border Margin="0,9,0,0" Padding="10,7" Background="#141A17"
+                              BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="8">
+                        <StackPanel>
+                          <TextBlock Text="伝えるときのキーワード" FontSize="10.5" Foreground="{StaticResource MutedTextBrush}" />
+                          <TextBox x:Name="AiNotifyAnalysisKeywordText" Margin="0,2,0,0" IsReadOnly="True" BorderThickness="0"
+                                   Background="Transparent" Foreground="{StaticResource TextBrush}"
+                                   CaretBrush="{StaticResource TextBrush}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   AutomationProperties.Name="伝えるときのキーワード" />
+                          <TextBlock Margin="0,3,0,0" FontSize="10.5" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}"
+                                     Text="記号（N13・N31 など）を伝えると、原因と対処を特定できます。全文は「結果をコピー」で控えられます。" />
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+
+                  <ItemsControl x:Name="AiNotifyAnalysisFindingsItemsControl" Margin="0,10,0,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="{x:Type models:AiNotifyFinding}">
+                        <Border Margin="0,0,0,8" Padding="12,9" Background="#1B221E" BorderBrush="{Binding LevelBrush}"
+                                BorderThickness="3,1,1,1" CornerRadius="8">
+                          <StackPanel>
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                              </Grid.ColumnDefinitions>
+                              <Border Padding="7,1" Margin="0,0,6,0" CornerRadius="5" Background="#223027"
+                                      BorderBrush="{Binding LevelBrush}" BorderThickness="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Code}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                              </Border>
+                              <TextBlock Grid.Column="1" Text="{Binding LevelText}" Margin="0,0,8,0" FontSize="11" FontWeight="SemiBold"
+                                         VerticalAlignment="Center" Foreground="{Binding LevelBrush}" />
+                              <TextBlock Grid.Column="3" Text="{Binding FixText}" FontSize="11" FontWeight="SemiBold"
+                                         VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <TextBlock Margin="0,6,0,0" Text="{Binding Symptom}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextBrush}" />
+                            <TextBlock Margin="0,5,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}">
+                              <Run Text="原因: " FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" /><Run Text="{Binding Cause, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock Margin="0,3,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}">
+                              <Run Text="対処: " FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" /><Run Text="{Binding Remedy, Mode=OneWay}" />
+                            </TextBlock>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <Border Margin="0,2,0,0" Padding="12,10" Background="{StaticResource SurfaceAltBrush}"
+                          BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" CornerRadius="10">
+                    <StackPanel>
+                      <TextBlock Text="確認した内容" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                      <ItemsControl x:Name="AiNotifyAnalysisChecksItemsControl" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="{x:Type models:AiNotifyCheck}">
+                            <Grid Margin="0,0,0,6">
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="44" />
+                                <ColumnDefinition Width="*" />
+                              </Grid.ColumnDefinitions>
+                              <Border Padding="0,1" Margin="0,1,8,0" CornerRadius="5" VerticalAlignment="Top"
+                                      BorderBrush="{Binding StateBrush}" BorderThickness="1">
+                                <TextBlock Text="{Binding StateText}" FontSize="10.5" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" Foreground="{Binding StateBrush}" />
+                              </Border>
+                              <TextBlock Grid.Column="1" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}">
+                                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" /><Run Text="  " /><Run Text="{Binding Result, Mode=OneWay}" />
+                              </TextBlock>
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="2" Margin="0,10,0,0">
+              <TextBlock FontSize="10.5" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}"
+                         Text="※ 解析は設定ファイルを変更しません。試験の知らせはスロットの表示を変えません。" />
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                <Button x:Name="CopyAiNotifyAnalysisButton" Content="結果をコピー" Margin="0,0,8,0" IsEnabled="False"
+                        Click="CopyAiNotifyAnalysisButton_Click" Style="{StaticResource BaseButton}"
+                        ToolTip="結論・キーワード・見つかった問題・確認した内容を、文章でクリップボードへコピーします" />
+                <Button x:Name="FixAiNotifyProblemsButton" Content="直せる問題を修復" Margin="0,0,8,0" IsEnabled="False"
+                        Click="FixAiNotifyProblemsButton_Click" Style="{StaticResource BaseButton}"
+                        ToolTip="「修復できます」の問題だけを直します（通知スクリプトとフック登録の書き直し、Claude Code の disableAllHooks の取り除き）。書き換える設定は .turtle-hub-backup に残します" />
+                <Button x:Name="CloseAiNotifyAnalysisDialogButton" Content="閉じる" MinWidth="88"
+                        Click="CloseAiNotifyAnalysisButton_Click" Style="{StaticResource BaseButton}" />
+              </StackPanel>
             </StackPanel>
           </Grid>
         </Border>

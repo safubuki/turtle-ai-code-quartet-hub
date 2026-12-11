@@ -8,7 +8,8 @@ public sealed class SingleInstanceCoordinator : IDisposable
 {
     public const string ExitCommandName = "--exit";
     private const string DefaultMutexName = @"Local\TurtleAIQuartetHub.SingleInstance";
-    private const string DefaultPipeName = "TurtleAIQuartetHub.Commands";
+    // AI フックの通知スクリプト（ai-notify.ps1）と、通知の解析の自己テストが同じ名前へ送る。
+    public const string DefaultPipeName = "TurtleAIQuartetHub.Commands";
 
     private readonly string _pipeName;
     private readonly Mutex _mutex;

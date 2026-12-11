@@ -1064,6 +1064,7 @@ public partial class MainWindow : Window
     {
         HideAiHookGuide(restoreFocus: false);
         HideAiHookSettingsPreviewDialog();
+        HideAiNotifyAnalysisDialog();
         SettingsOverlay.Visibility = Visibility.Collapsed;
     }
 
@@ -7002,6 +7003,13 @@ public partial class MainWindow : Window
         if (AiHookSettingsPreviewOverlay.Visibility == Visibility.Visible && e.Key == Key.Escape)
         {
             HideAiHookSettingsPreviewDialog();
+            e.Handled = true;
+            return;
+        }
+
+        if (AiNotifyAnalysisOverlay.Visibility == Visibility.Visible && e.Key == Key.Escape)
+        {
+            HideAiNotifyAnalysisDialog();
             e.Handled = true;
             return;
         }
