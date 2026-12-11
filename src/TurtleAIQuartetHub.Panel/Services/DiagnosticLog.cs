@@ -122,7 +122,7 @@ public static class DiagnosticLog
     // 直前に本日の行を採用していれば本日分の続きとして一緒に拾う。
     public static IReadOnlyList<string> ReadTodayLines()
     {
-        var todayPrefix = DateTimeOffset.Now.ToString("yyyy-MM-dd");
+        var todayPrefix = FormatLineDate(DateTimeOffset.Now);
         var lines = new List<string>();
 
         try
@@ -163,6 +163,44 @@ public static class DiagnosticLog
         }
 
         return lines;
+    }
+
+    // 行頭の日付は "O"（カルチャに依存しない西暦）で書く。照合側も InvariantCulture で作らないと、
+    // 地域設定で和暦を選んだ PC では "yyyy" が元号の年（0008 など）になり、本日分が 1 行も見つからない。
+    internal static string FormatLineDate(DateTimeOffset value) =>
+        value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    // 解析用に、ログの末尾（新しい側）から最大 maxBytes を行単位で返す。途中で切れた先頭行は捨てる。
+    public static IReadOnlyList<string> ReadRecentLines(int maxBytes = 3 * 1024 * 1024)
+    {
+        try
+        {
+            if (!File.Exists(LogPath))
+            {
+                return [];
+            }
+
+            using var stream = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var start = Math.Max(0, stream.Length - maxBytes);
+            stream.Seek(start, SeekOrigin.Begin);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            if (start > 0)
+            {
+                reader.ReadLine();
+            }
+
+            var lines = new List<string>();
+            while (reader.ReadLine() is { } line)
+            {
+                lines.Add(line);
+            }
+
+            return lines;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     private static bool TryGetLineDate(string line, out string date)

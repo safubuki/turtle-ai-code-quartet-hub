@@ -33,6 +33,14 @@ public sealed class AiNotifyDiagnosticsEnvironment
 
     public string SystemDirectory { get; init; } = string.Empty;
 
+    // VS Code のユーザー単位のインストール先（%LOCALAPPDATA%\Programs）と、ユーザー設定（%APPDATA%\Code\User）を探す起点。
+    public string LocalAppDataDirectory { get; init; } = string.Empty;
+
+    public string AppDataDirectory { get; init; } = string.Empty;
+
+    // ログの「今日」を決める時刻。テストでは固定する。
+    public DateTimeOffset Now { get; init; } = DateTimeOffset.Now;
+
     // ("HKLM" または "HKCU", サブキー) → 値の名前と文字列（DWORD は数字の文字列）。キーが無ければ空。
     public Func<string, string, IReadOnlyDictionary<string, string>> ReadPolicyValues { get; init; } = (_, _) => NoValues;
 
@@ -41,7 +49,8 @@ public sealed class AiNotifyDiagnosticsEnvironment
 
     public int OtherHubProcessCount { get; init; }
 
-    public IReadOnlyList<string> TodayLogLines { get; init; } = [];
+    // ハブのログの末尾（数日分）。今日の件数と、ツールごとに最後に知らせが届いた日時を数える。
+    public IReadOnlyList<string> LogLines { get; init; } = [];
 
     public int SlotCount { get; init; }
 
@@ -60,10 +69,13 @@ public sealed class AiNotifyDiagnosticsEnvironment
             ProgramFilesDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             ProgramDataDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             SystemDirectory = Environment.SystemDirectory,
+            LocalAppDataDirectory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            AppDataDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Now = DateTimeOffset.Now,
             ReadPolicyValues = ReadRegistryValues,
             IsElevated = IsElevatedWithSplitToken(),
             OtherHubProcessCount = CountOtherHubProcesses(),
-            TodayLogLines = DiagnosticLog.ReadTodayLines(),
+            LogLines = DiagnosticLog.ReadRecentLines(),
             SlotCount = slotCount,
             OpenSlots = openSlots
         };
@@ -207,6 +219,9 @@ public static class AiNotifyDiagnosticsService
     public const int HookTimeoutSeconds = 10;
 
     private static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(20);
+
+    // N63: 更新の直前までそのツールを使っていたとみなす幅。
+    private static readonly TimeSpan StalledAfterUpdateWindow = TimeSpan.FromDays(3);
     private static readonly TimeSpan DeliveryGrace = TimeSpan.FromSeconds(3);
     private const int PipeConnectTimeoutMilliseconds = 1500;
 
@@ -560,7 +575,9 @@ public static class AiNotifyDiagnosticsService
         AnalyzeClaude(installer, environment, findings, checks);
         AnalyzeCodex(installer, environment, findings, checks);
         AnalyzeCopilot(installer, environment, findings, checks);
-        AnalyzeLog(environment, probes, statuses, findings, checks);
+        AnalyzeVsCodeSettings(installer, environment, findings, checks);
+        var components = DetectComponents(environment);
+        AnalyzeLog(environment, probes, statuses, components, findings, checks);
 
         var ordered = findings
             .OrderByDescending(finding => finding.Level)
@@ -1144,21 +1161,96 @@ public static class AiNotifyDiagnosticsService
             "この PC からは確かめられません（組織の設定で、エディターのプレビュー機能やフックが止められていることがあります）。"));
     }
 
+    // VS Code のユーザー設定・ポリシーで、チャットのフックを切っていないか（Copilot のフックを動かすのは VS Code 本体）。
+    private static void AnalyzeVsCodeSettings(
+        AiNotifyHookInstaller installer,
+        AiNotifyDiagnosticsEnvironment environment,
+        List<AiNotifyFinding> findings,
+        List<AiNotifyCheck> checks)
+    {
+        if (!Directory.Exists(Path.Combine(installer.HomeDirectory, ".copilot"))
+            && string.IsNullOrWhiteSpace(environment.GetEnvironmentVariable("COPILOT_HOME")))
+        {
+            return;
+        }
+
+        var disabled = new List<string>();
+        if (environment.AppDataDirectory.Length > 0)
+        {
+            foreach (var product in new[] { "Code", "Code - Insiders" })
+            {
+                var settingsPath = Path.Combine(environment.AppDataDirectory, product, "User", "settings.json");
+                if (TryParseJsonObject(SafeReadAllText(settingsPath)) is not { } settings) continue;
+                foreach (var key in new[] { "chat.useHooks", "chat.hooks.enabled" })
+                {
+                    if (settings[key] is JsonValue value && value.TryGetValue<bool>(out var enabled) && !enabled)
+                    {
+                        disabled.Add($"{key}: false（{settingsPath}）");
+                    }
+                }
+            }
+        }
+
+        foreach (var hive in new[] { "HKLM", "HKCU" })
+        {
+            const string subKey = @"SOFTWARE\Policies\Microsoft\VSCode";
+            if (environment.ReadPolicyValues(hive, subKey).TryGetValue("ChatHooks", out var value)
+                && (value.Trim() == "0" || value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase)))
+            {
+                disabled.Add($@"ポリシー ChatHooks（{hive}\{subKey}）");
+            }
+        }
+
+        if (disabled.Count == 0)
+        {
+            checks.Add(new AiNotifyCheck("VS Code のチャットのフック設定", AiNotifyCheckState.Ok, "切られていません。"));
+            return;
+        }
+
+        checks.Add(new AiNotifyCheck("VS Code のチャットのフック設定", AiNotifyCheckState.Warning, string.Join("、", disabled) + "。"));
+        findings.Add(new AiNotifyFinding("N54", SystemHealthLevel.Warning,
+            "VS Code の設定で、チャットのフックが切られています",
+            $"{string.Join("、", disabled)}。公式の説明では chat.useHooks はリポジトリとカスタムエージェントのフックだけを止めますが、VS Code の版や会話の種類（ローカルの会話など）によっては ~/.copilot/hooks のフックも動かなくなります。",
+            "ユーザー設定なら true に戻すか行を消し、VS Code を開き直してください。ポリシー（ChatHooks）のときは PC の管理者に相談してください。"));
+    }
+
     private static void AnalyzeLog(
         AiNotifyDiagnosticsEnvironment environment,
         AiNotifyProbeResults probes,
         IReadOnlyList<AiNotifyHookToolResult> statuses,
+        IReadOnlyList<AiToolComponent> components,
         List<AiNotifyFinding> findings,
         List<AiNotifyCheck> checks)
     {
-        var summary = SummarizeLog(environment.TodayLogLines);
+        var summary = SummarizeLog(environment.LogLines, environment.Now.Date);
         var total = summary.Matched + summary.Unmatched + summary.Ignored;
+        var installed = statuses.Where(status => status.Status == AiNotifyHookStatus.Installed).ToList();
         var lastText = summary.LastMatched.Length > 0 ? $"最後は {summary.LastMatchedTime} の {summary.LastMatched}" : "スロットに結びついた知らせはありません";
         checks.Add(new AiNotifyCheck("今日届いた AI の知らせ（ログ）",
             summary.UnmatchedDisplay > 0 || total == 0 ? AiNotifyCheckState.Warning : AiNotifyCheckState.Ok,
             $"{total} 件（表示に使った {summary.Matched}・フォルダが合わない {summary.Unmatched}"
             + (summary.Unmatched > 0 ? $"〈うち開始・完了 {summary.UnmatchedDisplay}〉" : string.Empty)
             + $"・使わない種類 {summary.Ignored}）。{lastText}。"));
+
+        // 「昨日までは届いていた」をそのまま確かめられるよう、ツールごとに最後に届いた日時を出す（ログに残っている数日分）。
+        var perTool = statuses
+            .Where(status => status.Status != AiNotifyHookStatus.ToolMissing)
+            .Select(status => $"{status.DisplayName}: " + (summary.LastByTool.TryGetValue(status.Tool, out var last)
+                ? FormatLoggedEvent(last, environment.Now)
+                : "記録なし"))
+            .ToList();
+        if (perTool.Count > 0)
+        {
+            checks.Add(new AiNotifyCheck("ツールごとの最後の知らせ（ログに残っている範囲）", AiNotifyCheckState.Ok, string.Join("／", perTool) + "。"));
+        }
+
+        foreach (var component in components)
+        {
+            checks.Add(new AiNotifyCheck(component.Name, AiNotifyCheckState.Ok,
+                $"{component.Version}"
+                + (component.UpdatedAt is { } updatedAt ? $"（{FormatTime(updatedAt, environment.Now)} にこの版になりました）" : string.Empty)
+                + "。"));
+        }
 
         var slotText = environment.OpenSlots.Count == 0
             ? "なし"
@@ -1184,12 +1276,196 @@ public static class AiNotifyDiagnosticsService
         }
 
         var probeDelivered = probes.PowerShellProbe?.Delivered ?? probes.PipeSelfTestDelivered;
-        if (total == 0 && probeDelivered && statuses.Any(status => status.Status == AiNotifyHookStatus.Installed))
+        if (total == 0 && probeDelivered && installed.Count > 0)
         {
+            var lastReceived = summary.LastAny is { } lastAny
+                ? $"最後に届いたのは {FormatLoggedEvent(lastAny, environment.Now)} の {DisplayNameOf(lastAny.Tool, statuses)} です。"
+                : "ログに残っている範囲では、AI ツールからの知らせは 1 件もありません。";
             findings.Add(new AiNotifyFinding("N61", SystemHealthLevel.Warning,
-                "今日はまだ AI ツールからの知らせが 1 件も届いていません",
-                "PowerShell からハブまでの経路は動いているため、AI に指示を出しても 0 件なら、AI ツールがフックを起動していません（AI ツールの更新でフックの読み込み方が変わった、管理者が配布する設定、Codex の未承認、Grok・Antigravity の開き直し忘れなど）。",
-                "AI に短い指示を出してから「再解析」を押してください。それでも 0 件なら、AI ツールを最新版へ更新し、VS Code と AI ツールを開き直してから、もう一度確かめてください。"));
+                "AI ツールからの知らせが、今日は 1 件もハブに届いていません",
+                $"{lastReceived}受け口・PowerShell の経路・フックの登録は正常で、フックと同じコマンドなら届きます。それでも 0 件なのは、AI ツールがフックを起動していないためです（今日まだ AI を使っていないだけなら問題ありません）。"
+                + "考えられるのは、VS Code や AI ツールの更新でフックの扱いが変わった、この PC からは見えない組織の設定（GitHub の組織設定でのプレビュー機能の停止、Claude の管理コンソールからの配布）、Codex の未承認、Grok・Antigravity の開き直し忘れです。",
+                "AI に短い指示を出して終わるのを待ち、「再解析」を押してください。それでも 0 件なら、ツールの画面で確かめてください。"
+                + "GitHub Copilot（VS Code）: コマンドパレットで「hooks」と入力してチャットのフックの一覧を開き、turtle-ai-quartet-hub のフックが載っているか、「Won't run」（動かない）の表示がないか。"
+                + "Claude Code: CLI の /hooks に載っているか。Codex: /hooks で承認しているか。"
+                + "「確認した内容」の VS Code・拡張機能の版を、通知が届いている PC の版と比べると、更新の影響かどうかを切り分けられます。"));
+        }
+
+        // 更新のあとから、そのツールの知らせが止まっている（更新の直前まで届いていた）。
+        // 拡張機能は頻繁に更新されるため、しばらく使っていなかったツール（最後の知らせが更新より 3 日以上前）は対象にしない。
+        var installedTools = installed.Select(status => status.Tool).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stalled = components
+            .Where(component => component.UpdatedAt is { } updatedAt
+                && installedTools.Contains(component.Tool)
+                && summary.LastByTool.TryGetValue(component.Tool, out var last)
+                && updatedAt > last.At
+                && updatedAt - last.At <= StalledAfterUpdateWindow)
+            .GroupBy(component => component.Tool)
+            .Select(group =>
+            {
+                var last = summary.LastByTool[group.Key];
+                var updates = string.Join("・", group.Select(component => $"{component.Name} {component.Version}（{FormatTime(component.UpdatedAt!.Value, environment.Now)}）"));
+                return $"{DisplayNameOf(group.Key, statuses)}: 最後の知らせ {FormatLoggedEvent(last, environment.Now)} → そのあとに更新 {updates}";
+            })
+            .ToList();
+        if (stalled.Count > 0)
+        {
+            findings.Add(new AiNotifyFinding("N63", SystemHealthLevel.Warning,
+                "更新のあとから、知らせが届かなくなったツールがあります",
+                $"{string.Join("／", stalled)}。更新の前までは届いていたので、更新でフックの読み込み方や実行のしかたが変わった可能性があります（更新のあとにまだそのツールを使っていないだけなら問題ありません）。",
+                "そのツールで短い指示を出してから「再解析」を押してください。届かないままなら、版と N63 を伝えてください。拡張機能なら「別のバージョンをインストール」で 1 つ前の版に戻すと、更新の影響かを切り分けられます。"));
+        }
+    }
+
+    private static string DisplayNameOf(string tool, IReadOnlyList<AiNotifyHookToolResult> statuses) =>
+        statuses.FirstOrDefault(status => string.Equals(status.Tool, tool, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? tool;
+
+    private static string FormatLoggedEvent(AiNotifyLoggedEvent loggedEvent, DateTimeOffset now) =>
+        $"{FormatTime(loggedEvent.At, now)}（{loggedEvent.EventName}）";
+
+    // 今日なら「今日 15:21」、それ以外は「12/10 18:32」。年が違えば年も付ける。
+    private static string FormatTime(DateTimeOffset value, DateTimeOffset now)
+    {
+        var local = value.ToOffset(now.Offset);
+        var invariant = CultureInfo.InvariantCulture;
+        return local.Date == now.Date
+            ? "今日 " + local.ToString("HH:mm", invariant)
+            : local.Year == now.Year
+                ? local.ToString("MM/dd HH:mm", invariant)
+                : local.ToString("yyyy/MM/dd HH:mm", invariant);
+    }
+
+    // ---------------------------------------------------------------- 版と更新日時
+
+    // VS Code 本体（Copilot を内蔵）と、フックを起動する拡張機能の版・この PC で入れ替わった日時を集める。読み取りだけ。
+    internal static List<AiToolComponent> DetectComponents(AiNotifyDiagnosticsEnvironment environment)
+    {
+        var components = new List<AiToolComponent>();
+        var installs = new List<(string Name, string Root)>();
+        if (environment.LocalAppDataDirectory.Length > 0)
+        {
+            installs.Add(("VS Code", Path.Combine(environment.LocalAppDataDirectory, "Programs", "Microsoft VS Code")));
+            installs.Add(("VS Code Insiders", Path.Combine(environment.LocalAppDataDirectory, "Programs", "Microsoft VS Code Insiders")));
+        }
+
+        if (environment.ProgramFilesDirectory.Length > 0)
+        {
+            installs.Add(("VS Code", Path.Combine(environment.ProgramFilesDirectory, "Microsoft VS Code")));
+            installs.Add(("VS Code Insiders", Path.Combine(environment.ProgramFilesDirectory, "Microsoft VS Code Insiders")));
+        }
+
+        foreach (var (name, root) in installs)
+        {
+            if (FindVsCodeApp(root) is not { } app) continue;
+
+            components.Add(new AiToolComponent("copilot", $"{name} の版（GitHub Copilot を内蔵）",
+                ReadJsonVersion(Path.Combine(app.AppDirectory, "package.json")), app.UpdatedAt, root));
+            var copilotPackage = Path.Combine(app.AppDirectory, "extensions", "copilot", "package.json");
+            if (File.Exists(copilotPackage))
+            {
+                components.Add(new AiToolComponent("copilot", $"{name} 内蔵の GitHub Copilot Chat の版",
+                    ReadJsonVersion(copilotPackage), app.UpdatedAt, Path.GetDirectoryName(copilotPackage)!));
+            }
+        }
+
+        var knownExtensions = new Dictionary<string, (string Tool, string Name)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["github.copilot-chat"] = ("copilot", "GitHub Copilot Chat 拡張の版"),
+            ["anthropic.claude-code"] = ("claude", "Claude Code 拡張の版"),
+            ["openai.chatgpt"] = ("codex", "Codex 拡張の版")
+        };
+        foreach (var (folder, suffix) in new[] { (".vscode", string.Empty), (".vscode-insiders", "（Insiders）") })
+        {
+            var listPath = Path.Combine(environment.HomeDirectory, folder, "extensions", "extensions.json");
+            if (TryParseJsonArray(SafeReadAllText(listPath)) is not { } entries) continue;
+
+            foreach (var entry in entries.OfType<JsonObject>())
+            {
+                var id = entry["identifier"]?["id"] is JsonValue idValue && idValue.TryGetValue<string>(out var idText) ? idText : string.Empty;
+                if (!knownExtensions.TryGetValue(id, out var known)) continue;
+
+                var version = entry["version"] is JsonValue versionValue && versionValue.TryGetValue<string>(out var versionText) ? versionText : "不明";
+                DateTimeOffset? installedAt = entry["metadata"]?["installedTimestamp"] is JsonValue stamp && stamp.TryGetValue<long>(out var milliseconds)
+                    ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).ToLocalTime()
+                    : null;
+                components.Add(new AiToolComponent(known.Tool, known.Name + suffix, version, installedAt, listPath));
+            }
+        }
+
+        return components;
+    }
+
+    // 新しい VS Code は「インストール先\<版ごとのフォルダ>\resources\app」に入り、更新のたびに版ごとのフォルダが増える。
+    // いちばん新しく作られたものを今の版とし、そのフォルダの作成日時を更新日時とする（package.json の日時はビルド日時）。
+    // 古い配置（インストール先\resources\app）は Code.exe の更新日時を使う。
+    private static (string AppDirectory, DateTimeOffset UpdatedAt)? FindVsCodeApp(string root)
+    {
+        try
+        {
+            if (!Directory.Exists(root)) return null;
+
+            var candidates = new List<(string, DateTimeOffset)>();
+            foreach (var folder in Directory.GetDirectories(root))
+            {
+                var app = Path.Combine(folder, "resources", "app");
+                if (File.Exists(Path.Combine(app, "package.json")))
+                {
+                    candidates.Add((app, new DateTimeOffset(Directory.GetCreationTime(folder))));
+                }
+            }
+
+            var legacy = Path.Combine(root, "resources", "app");
+            if (File.Exists(Path.Combine(legacy, "package.json")))
+            {
+                var exe = Directory.GetFiles(root, "Code*.exe").FirstOrDefault();
+                candidates.Add((legacy, new DateTimeOffset(File.GetLastWriteTime(exe ?? Path.Combine(legacy, "package.json")))));
+            }
+
+            return candidates.Count == 0 ? null : candidates.MaxBy(candidate => candidate.Item2);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static string ReadJsonVersion(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var document = JsonDocument.Parse(stream, AiNotifyHookInstaller.ReadOptions);
+            return document.RootElement.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String
+                ? version.GetString() ?? "不明"
+                : "不明";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return "不明";
+        }
+    }
+
+    private static JsonObject? TryParseJsonObject(string text)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text, documentOptions: AiNotifyHookInstaller.ReadOptions) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static JsonArray? TryParseJsonArray(string text)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text, documentOptions: AiNotifyHookInstaller.ReadOptions) as JsonArray;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
@@ -1403,8 +1679,9 @@ public static class AiNotifyDiagnosticsService
         return flags;
     }
 
-    // UnmatchedDisplay は、合っていれば光を変えたはずの知らせ（開始・応答終了）だけの数。
+    // 件数は今日の分だけ。UnmatchedDisplay は、合っていれば光を変えたはずの知らせ（開始・応答終了）だけの数。
     // 会話を閉じた（sessionEnd など）知らせは、スロットのフォルダを閉じたあとに届くことが多く、表示には関係しない。
+    // LastByTool / LastAny は日付に関係なく、ログに残っている範囲で最後に届いた知らせ（表示に使ったか・合ったかは問わない）。
     internal sealed record AiNotifyLogSummary(
         int Matched,
         int Unmatched,
@@ -1413,46 +1690,77 @@ public static class AiNotifyDiagnosticsService
         string LastMatched,
         string LastMatchedTime,
         string LastUnmatchedCwd,
-        string LastUnmatchedTime);
+        string LastUnmatchedTime,
+        IReadOnlyDictionary<string, AiNotifyLoggedEvent> LastByTool,
+        AiNotifyLoggedEvent? LastAny);
 
-    internal static AiNotifyLogSummary SummarizeLog(IReadOnlyList<string> lines)
+    internal static AiNotifyLogSummary SummarizeLog(IReadOnlyList<string> lines, DateTime today)
     {
         int matched = 0, unmatched = 0, unmatchedDisplay = 0, ignored = 0;
         string lastMatched = string.Empty, lastMatchedTime = string.Empty, lastUnmatchedCwd = string.Empty, lastUnmatchedTime = string.Empty;
+        var lastByTool = new Dictionary<string, AiNotifyLoggedEvent>(StringComparer.OrdinalIgnoreCase);
+        AiNotifyLoggedEvent? lastAny = null;
         foreach (var line in lines)
         {
             const string matchedMarker = "] AI event: ";
             const string unmatchedMarker = "] AI event unmatched: ";
             const string ignoredMarker = "] AI event ignored: ";
+            string marker;
             int index;
-            if ((index = line.IndexOf(matchedMarker, StringComparison.Ordinal)) >= 0)
+            if ((index = line.IndexOf(matchedMarker, StringComparison.Ordinal)) >= 0) marker = matchedMarker;
+            else if ((index = line.IndexOf(unmatchedMarker, StringComparison.Ordinal)) >= 0) marker = unmatchedMarker;
+            else if ((index = line.IndexOf(ignoredMarker, StringComparison.Ordinal)) >= 0) marker = ignoredMarker;
+            else continue;
+
+            // 行頭の時刻は "O"（カルチャに依存しない）。地域設定の暦に関係なく読む。
+            if (!TryReadLineTime(line, out var at)) continue;
+
+            var cwdIndex = line.IndexOf(" cwd=", index, StringComparison.Ordinal);
+            var description = (cwdIndex >= 0 ? line[(index + marker.Length)..cwdIndex] : line[(index + marker.Length)..]).Trim();
+            var parts = description.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2 && !string.Equals(parts[0], ProbeToolName, StringComparison.OrdinalIgnoreCase))
+            {
+                var loggedEvent = new AiNotifyLoggedEvent(at, parts[0].ToLowerInvariant(), parts[1]);
+                lastByTool[loggedEvent.Tool] = loggedEvent;
+                lastAny = loggedEvent;
+            }
+
+            if (at.Date != today.Date) continue;
+
+            var time = at.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (marker == matchedMarker)
             {
                 matched++;
-                lastMatched = line[(index + matchedMarker.Length)..].Trim();
-                lastMatchedTime = ReadTime(line);
+                lastMatched = line[(index + marker.Length)..].Trim();
+                lastMatchedTime = time;
             }
-            else if ((index = line.IndexOf(unmatchedMarker, StringComparison.Ordinal)) >= 0)
+            else if (marker == unmatchedMarker)
             {
                 unmatched++;
-                var cwdIndex = line.IndexOf(" cwd=", index, StringComparison.Ordinal);
-                var description = (cwdIndex >= 0 ? line[(index + unmatchedMarker.Length)..cwdIndex] : line[(index + unmatchedMarker.Length)..]).Trim();
                 if (ClassifyLoggedEvent(description) is AiHookEventKind.Start or AiHookEventKind.Stop)
                 {
                     unmatchedDisplay++;
                     lastUnmatchedCwd = cwdIndex >= 0 ? line[(cwdIndex + 5)..].Trim() : string.Empty;
-                    lastUnmatchedTime = ReadTime(line);
+                    lastUnmatchedTime = time;
                 }
             }
-            else if (line.Contains(ignoredMarker, StringComparison.Ordinal))
+            else
             {
                 ignored++;
             }
         }
 
-        return new AiNotifyLogSummary(matched, unmatched, unmatchedDisplay, ignored, lastMatched, lastMatchedTime, lastUnmatchedCwd, lastUnmatchedTime);
+        return new AiNotifyLogSummary(matched, unmatched, unmatchedDisplay, ignored, lastMatched, lastMatchedTime,
+            lastUnmatchedCwd, lastUnmatchedTime, lastByTool, lastAny);
+    }
 
-        // 行頭の "[2026-12-11T15:21:33..." から "15:21" を取り出す。
-        static string ReadTime(string line) => line.Length >= 17 && line[0] == '[' ? line.Substring(12, 5) : string.Empty;
+    // "[2026-12-11T15:21:33.2501953+09:00] [INFO] ..." の時刻。書いたときの時差のまま返す（Date はその時点の日付）。
+    private static bool TryReadLineTime(string line, out DateTimeOffset at)
+    {
+        at = default;
+        var close = line.IndexOf(']');
+        return line.Length > 1 && line[0] == '[' && close > 1
+            && DateTimeOffset.TryParse(line[1..close], CultureInfo.InvariantCulture, DateTimeStyles.None, out at);
     }
 
     // ログの「tool event (detail) […session]」から、ハブが知らせをどう扱うかを判定し直す。
