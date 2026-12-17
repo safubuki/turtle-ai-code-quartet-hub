@@ -6,7 +6,7 @@ using TurtleAIQuartetHub.Panel.Services;
 
 internal static class StoredSectionReturnTests
 {
-    public const int Count = 20;
+    public const int Count = 24;
 
     public static void Run(List<string> failures)
     {
@@ -136,7 +136,7 @@ internal static class StoredSectionReturnTests
             return afterFirstSwap && afterRoundTrip;
         }, failures);
 
-        Verify("元の区切り領域が満杯のとき、単独控え移動は全体先頭の空きへ、入れ替えは取り出し元の場所へ安全にフォールバックする", (store, stateDir) =>
+        Verify("元の区切り領域が満杯のとき、単独控え移動も入れ替えも全体先頭の空きへ入り、取り出した席は予約席として残る", (store, stateDir) =>
         {
             store.RenameStoredPanelPage(store.StoredPanelPages[3], "仕事"); // 行 4〜5（16〜25）
             store.RenameStoredPanelPage(store.StoredPanelPages[5], "趣味"); // 行 6〜10（26〜50）
@@ -157,16 +157,20 @@ internal static class StoredSectionReturnTests
                 store.StoredPanels[i].LoadFrom($"Fill{i + 1}", $@"C:\work\fill-{i + 1}", "vscode");
             }
 
-            // 入れ替え（Work1 vs 趣味の 26 番）→ 仕事領域が満杯なので 26 番へフォールバック
+            // 入れ替え（Work1 vs 趣味の 26 番）→ 仕事領域が満杯なので全体先頭の 1 番へ。26 番は Hobby1 の予約席として空けておく
             var hobbySlot = store.StoredPanels[25];
             hobbySlot.LoadFrom("Hobby1", @"C:\hobby\1", "vscode");
             var swappedOk = store.TryShowStoredPanel(hobbySlot, slotA, out var swapped, out var returnedSwap);
 
-            // 単独控え移動（Work2）→ 仕事領域が満杯なので全体先頭の 1 番へフォールバック
+            // 単独控え移動（Work2）→ 仕事領域が満杯なので全体先頭の空き（1 番は埋まったので 2 番）へフォールバック
             var storedBackOk = store.TryStoreSlotInBack(slotB, out var returnedBack);
 
-            return swappedOk && swapped && ReferenceEquals(returnedSwap, hobbySlot) && hobbySlot.PanelTitle == "Work1"
-                && storedBackOk && returnedBack is not null && returnedBack.Index == 1 && returnedBack.PanelTitle == "Work2";
+            return swappedOk && swapped
+                && returnedSwap is not null && returnedSwap.Index == 1 && returnedSwap.PanelTitle == "Work1"
+                && !hobbySlot.HasContent
+                && hobbySlot.IsReserved && hobbySlot.ReservedBySlotName == "A"
+                && slotA.ReturnStoredIndex == 26
+                && storedBackOk && returnedBack is not null && returnedBack.Index == 2 && returnedBack.PanelTitle == "Work2";
         }, failures);
 
         Verify("戻り先記憶が slots.json に永続化され、アプリ再起動後も元の領域・場所へ戻れる", (store, stateDir) =>
@@ -530,6 +534,121 @@ internal static class StoredSectionReturnTests
                 && mainXaml.Contains("x:Name=\"ReservedSlotConfirmOverlay\"", StringComparison.Ordinal)
                 && mainCs.Contains("if (targetPanel.IsReserved)", StringComparison.Ordinal)
                 && mainCs.Contains("ShowReservedSlotConfirmDialogForMove(sourcePanel, targetPanel);", StringComparison.Ordinal);
+        }, failures);
+
+        Verify("戻り先記憶の無い表スロットを控えと入れ替えても、押し出された側は取り出した席にも他人の予約席にも入らない", (store, stateDir) =>
+        {
+            // 1 番: 埋まり、2 番: スロット B の予約席、3 番: これから D へ出す TargetX、4 番以降: 空き
+            store.StoredPanels[0].LoadFrom("Filled1", @"C:\work\filled1", "vscode");
+            store.StoredPanels[1].LoadFrom("BProj", @"C:\work\bproj", "vscode");
+            store.StoredPanels[2].LoadFrom("TargetX", @"C:\work\targetx", "vscode");
+
+            var slotB = store.Slots[1];
+            slotB.ClearAssignedPanel();
+            store.TryShowStoredPanel(store.StoredPanels[1], slotB, out _);
+
+            // スロット D には控えを経由せず直接開いたプロジェクト（戻り先記憶なし）
+            var slotD = store.Slots[3];
+            slotD.ClearAssignedPanel();
+            slotD.PanelTitle = "DirectProj";
+            slotD.Path = slotD.SavedWorkspacePath = @"C:\work\direct";
+            slotD.SavedWorkspaceConfirmed = true;
+
+            var shown = store.TryShowStoredPanel(store.StoredPanels[2], slotD, out var swapped, out var returned);
+            var afterSwap = shown && swapped
+                && returned is not null && returned.Index == 4 && returned.PanelTitle == "DirectProj"
+                && !store.StoredPanels[2].HasContent
+                && store.StoredPanels[2].IsReserved && store.StoredPanels[2].ReservedBySlotName == "D"
+                && store.StoredPanels[1].IsReserved && store.StoredPanels[1].ReservedBySlotName == "B"
+                && slotD.ReturnStoredIndex == 3;
+
+            // D・B を控えへ戻すと、それぞれ予約していた元の席へ帰る
+            var storedD = store.TryStoreSlotInBack(slotD, out var placedD);
+            var storedB = store.TryStoreSlotInBack(slotB, out var placedB);
+            return afterSwap
+                && storedD && placedD is not null && placedD.Index == 3 && placedD.PanelTitle == "TargetX"
+                && storedB && placedB is not null && placedB.Index == 2 && placedB.PanelTitle == "BProj";
+        }, failures);
+
+        Verify("元の席を失った表スロットを同じ行の控えと入れ替えても、取り出した席は奪わず予約席として残る", (store, stateDir) =>
+        {
+            store.RenameStoredPanelPage(store.StoredPanelPages[0], "メイン開発アプリ");
+            // 行 1: 1 番 Row1、2 番 TargetX、3 番 OriginalY、4 番 空き、5 番 Row5
+            store.StoredPanels[0].LoadFrom("Row1", @"C:\work\row1", "vscode");
+            store.StoredPanels[1].LoadFrom("TargetX", @"C:\work\targetx", "vscode");
+            store.StoredPanels[2].LoadFrom("OriginalY", @"C:\work\originaly", "vscode");
+            store.StoredPanels[4].LoadFrom("Row5", @"C:\work\row5", "vscode");
+            store.StoredPanels[12].LoadFrom("Mover", @"C:\work\mover", "vscode");
+
+            var slotD = store.Slots[3];
+            slotD.ClearAssignedPanel();
+            store.TryShowStoredPanel(store.StoredPanels[2], slotD, out _);
+
+            // 予約席の 3 番へ別カードを確認のうえ移して埋める（D は番号の記憶を失い、カテゴリー記憶だけが残る）
+            store.TryMoveStoredPanelInOverview(store.StoredPanels[12], store.StoredPanels[2], out _);
+
+            // 2 番の TargetX を D へ表示（入れ替え）
+            var shown = store.TryShowStoredPanel(store.StoredPanels[1], slotD, out var swapped, out var returned);
+            var afterSwap = shown && swapped
+                && returned is not null && returned.Index == 4 && returned.PanelTitle == "OriginalY"
+                && !store.StoredPanels[1].HasContent
+                && store.StoredPanels[1].IsReserved && store.StoredPanels[1].ReservedBySlotName == "D"
+                && slotD.ReturnStoredIndex == 2;
+
+            var storedBack = store.TryStoreSlotInBack(slotD, out var placed);
+            return afterSwap
+                && storedBack && placed is not null && placed.Index == 2 && placed.PanelTitle == "TargetX"
+                && store.StoredPanels[2].PanelTitle == "Mover"
+                && store.StoredPanels[3].PanelTitle == "OriginalY";
+        }, failures);
+
+        Verify("控えへ戻すとき、元のカテゴリーに予約席しか空いていなければ、他人の予約席ではなく別の純粋な空きへ入る", (store, stateDir) =>
+        {
+            store.RenameStoredPanelPage(store.StoredPanelPages[0], "メイン開発アプリ"); // 行 1（1〜5）
+            store.RenameStoredPanelPage(store.StoredPanelPages[1], "その他");         // 行 2〜（6〜50）
+            for (var i = 0; i < 5; i++)
+            {
+                store.StoredPanels[i].LoadFrom($"Main{i + 1}", $@"C:\work\main-{i + 1}", "vscode");
+            }
+            store.StoredPanels[12].LoadFrom("Mover", @"C:\work\mover", "vscode");
+
+            var slotB = store.Slots[1];
+            var slotD = store.Slots[3];
+            slotB.ClearAssignedPanel();
+            slotD.ClearAssignedPanel();
+            store.TryShowStoredPanel(store.StoredPanels[0], slotB, out _); // 1 番は B の予約席
+            store.TryShowStoredPanel(store.StoredPanels[2], slotD, out _); // 3 番は D の予約席
+
+            // D の予約席（3 番）を別カードで埋める → メイン開発アプリで空いているのは B の予約席（1 番）だけ
+            store.TryMoveStoredPanelInOverview(store.StoredPanels[12], store.StoredPanels[2], out _);
+
+            var storedBack = store.TryStoreSlotInBack(slotD, out var placed);
+            return storedBack
+                && placed is not null && placed.Index == 6 && placed.PanelTitle == "Main3"
+                && !store.StoredPanels[0].HasContent
+                && store.StoredPanels[0].IsReserved && store.StoredPanels[0].ReservedBySlotName == "B";
+        }, failures);
+
+        Verify("控え一覧に他の空きが 1 つも無いときだけ、入れ替えで取り出した席へ押し出された側が入り、番号の記憶は残さない", (store, stateDir) =>
+        {
+            for (var i = 0; i < store.StoredPanels.Count; i++)
+            {
+                store.StoredPanels[i].LoadFrom($"Full{i + 1}", $@"C:\work\full-{i + 1}", "vscode");
+            }
+
+            var slotD = store.Slots[3];
+            slotD.ClearAssignedPanel();
+            slotD.PanelTitle = "DirectProj";
+            slotD.Path = slotD.SavedWorkspacePath = @"C:\work\direct";
+            slotD.SavedWorkspaceConfirmed = true;
+
+            var shown = store.TryShowStoredPanel(store.StoredPanels[9], slotD, out var swapped, out var returned);
+            return shown && swapped
+                && returned is not null && returned.Index == 10 && returned.PanelTitle == "DirectProj"
+                && slotD.PanelTitle == "Full10"
+                && slotD.ReturnStoredIndex is null
+                && slotD.ReturnSectionStartPageIndex == 1
+                && !store.StoredPanels.Any(panel => panel.IsReserved);
         }, failures);
     }
 
