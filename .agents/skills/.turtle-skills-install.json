@@ -1,6 +1,6 @@
 {
   "library": "C:\\git_home\\turtle-skills-neo",
-  "updatedAt": "2026-12-06T06:36:55.690Z",
+  "updatedAt": "2026-12-17T17:19:24.085Z",
   "skills": {
     "elite-ux-architect": {
       "hash": "727ef1e5bd198d24af7175010c165799e2f0604262db8ddb76030e1bdc3c88a7"
@@ -13,6 +13,9 @@
     },
     "release-version-manager": {
       "hash": "6c30fe4a127973a79e86233f277ef0f70f79ecf91601353ae9ce06576776f3b7"
+    },
+    "scripted-skill-generator": {
+      "hash": "2586285b1b35bef8db14db49f809843485e33e68393971f1a2c4880e60c0e6a3"
     },
     "skills-sync-guard": {
       "hash": "e9c723668c3787bb6a1151846651edc1982a42b9a94657c2a7e2a45cd55490f9"
