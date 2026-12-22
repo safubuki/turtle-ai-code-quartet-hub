@@ -64,6 +64,11 @@ public sealed class AppConfig
 
     public int StatusRefreshIntervalMilliseconds { get; set; } = 1000;
 
+    // VS Code の GitHub Copilot でフックが使えない環境（プレビュー機能を組織が止めている場合など）のつなぎとして、
+    // VS Code と Copilot が残す会話の記録から作業中・完了を読み取るか（CopilotActivityWatcher）。
+    // 基本はフックで知らせるため、既定はオフ。歯車設定「AI の作業通知」で、必要な PC だけオンにする。
+    public bool WatchCopilotWithoutHooks { get; set; }
+
     // GitHub CLI (gh) が導入・サインイン済みなら、数分ごとに未読の Pull Request 通知を確認し、
     // 受信箱ボタンに赤丸を出す。false にすると gh を起動せず、GitHub への確認も行わない。
     public bool CheckPullRequestUpdates { get; set; } = true;

@@ -70,12 +70,13 @@ public partial class MainWindow
             .ToList();
         var installer = _aiNotifyHookInstaller;
         var registry = _aiNotifyProbeRegistry;
+        var watchCopilotWithoutHooks = _statusStore.Config.WatchCopilotWithoutHooks;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var diagnosis = await Task.Run(async () =>
             {
-                var environment = AiNotifyDiagnosticsEnvironment.CreateDefault(installer.HomeDirectory, slots.Count, openSlots);
+                var environment = AiNotifyDiagnosticsEnvironment.CreateDefault(installer.HomeDirectory, slots.Count, openSlots, watchCopilotWithoutHooks);
                 var probes = await AiNotifyDiagnosticsService.RunProbesAsync(installer, registry, environment, cancellation.Token);
                 return AiNotifyDiagnosticsService.Analyze(installer, environment, probes);
             }, cancellation.Token);

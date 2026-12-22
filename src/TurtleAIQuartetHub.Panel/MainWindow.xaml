@@ -4519,6 +4519,21 @@
                               Style="{StaticResource BaseButton}"
                               ToolTip="作業中・完了が表示されないときに、受け口・PowerShell・各ツールの登録・AI ツール側の制限を調べ、直せるものは修復します" />
                     </StackPanel>
+                    <!-- VS Code の GitHub Copilot でフックが使えない環境のつなぎ。基本はフックなので、既定はオフ。 -->
+                    <Border Margin="0,12,0,0" Padding="0,10,0,0"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="0,1,0,0">
+                      <StackPanel>
+                        <CheckBox x:Name="CopilotWatchCheckBox"
+                                  Foreground="{StaticResource TextBrush}"
+                                  Content="VS Code の GitHub Copilot をフックなしで表示する"
+                                  Click="CopilotWatchCheckBox_Click"
+                                  ToolTip="VS Code と Copilot が PC に残す会話の記録から、作業中・完了を読み取ります（時刻と状態だけを使い、会話の本文は保存も表示もしません）" />
+                        <TextBlock Margin="20,4,0,0" FontSize="11" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"
+                                   Text="会社の設定などで、VS Code の Copilot のフックが使えない PC だけオンにしてください。フックの知らせが届く会話では、フックを優先します。完了の表示は 1 分ほど遅れることがあります（かかった時間は正確です）。" />
+                        <TextBlock x:Name="CopilotWatchStatusText" Margin="20,4,0,0" Visibility="Collapsed"
+                                   FontSize="11" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
                     <Expander x:Name="AiNotifyDetailsExpander" Header="通知の見方・補足" IsExpanded="False"
                               Tag="通知の見方と補足" Style="{StaticResource SystemMonitorFolderExpanderStyle}"
                               Margin="0,8,0,0" FontSize="11" Foreground="{StaticResource MutedTextBrush}">

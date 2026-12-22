@@ -13,6 +13,7 @@
   "launchTimeoutSeconds": 20,
   "remoteReconnectTimeoutSeconds": 5,
   "statusRefreshIntervalMilliseconds": 1000,
+  "watchCopilotWithoutHooks": false,
   "checkPullRequestUpdates": true,
   "defaultWorkspaceApplicationId": "vscode",
   "applications": [

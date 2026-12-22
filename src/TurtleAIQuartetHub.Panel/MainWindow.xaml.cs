@@ -217,6 +217,7 @@ public partial class MainWindow : Window
             if (!_refreshCancellation.IsCancellationRequested)
             {
                 _refreshTimer.Start();
+                ApplyCopilotWatchSetting();
             }
 
             await RefreshSlotsAsync(allowDuringBusy: true);
@@ -819,6 +820,7 @@ public partial class MainWindow : Window
         _statusStore.ResetApplicationPathSettings();
         SettingsConfigPathText.Text = AppConfig.GetUserConfigPath();
         RefreshAiNotifySettingsStatus();
+        RefreshCopilotWatchStatus();
         VscodeSettingsActionStatusText.Visibility = Visibility.Collapsed;
         RefreshVscodeSettingsOverview();
         SettingsOverlay.Visibility = Visibility.Visible;
@@ -7209,6 +7211,7 @@ public partial class MainWindow : Window
         DiagnosticLog.Write(LogLevel.Info, "Main panel window closed; requesting application shutdown.");
 
         _refreshTimer.Stop();
+        _copilotWatchTimer?.Stop();
         _systemMonitorTimer.Stop();
         _refreshCancellation.Cancel();
         CancelFolderSizeCalculation();

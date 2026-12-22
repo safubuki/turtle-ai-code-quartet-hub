@@ -57,10 +57,14 @@ public sealed class AiNotifyDiagnosticsEnvironment
     // ウィンドウを開いているスロットの名前とワークスペース（知らせを照合する相手）。
     public IReadOnlyList<(string Name, string Path)> OpenSlots { get; init; } = [];
 
+    // 歯車設定「VS Code の GitHub Copilot をフックなしで表示する」（既定はオフ）。
+    public bool WatchCopilotWithoutHooks { get; init; }
+
     public static AiNotifyDiagnosticsEnvironment CreateDefault(
         string homeDirectory,
         int slotCount,
-        IReadOnlyList<(string Name, string Path)> openSlots)
+        IReadOnlyList<(string Name, string Path)> openSlots,
+        bool watchCopilotWithoutHooks)
     {
         return new AiNotifyDiagnosticsEnvironment
         {
@@ -77,7 +81,8 @@ public sealed class AiNotifyDiagnosticsEnvironment
             OtherHubProcessCount = CountOtherHubProcesses(),
             LogLines = DiagnosticLog.ReadRecentLines(),
             SlotCount = slotCount,
-            OpenSlots = openSlots
+            OpenSlots = openSlots,
+            WatchCopilotWithoutHooks = watchCopilotWithoutHooks
         };
     }
 
@@ -1100,7 +1105,7 @@ public static class AiNotifyDiagnosticsService
             findings.Add(new AiNotifyFinding("N50", SystemHealthLevel.Critical,
                 "GitHub Copilot のポリシーで、ユーザーのフックが止められています",
                 $"PC の管理者が配布する Copilot のポリシーに、~/.copilot/hooks のフックを動かさない指定があります: {string.Join("、", restrictions)}。",
-                "利用者側では変更できません。PC の管理者に、カルテットハブの通知フックを許可できるかを相談してください。"));
+                "利用者側では変更できません。PC の管理者に、カルテットハブの通知フックを許可できるかを相談してください。" + DescribeCopilotWatchAlternative(environment)));
         }
         else
         {
@@ -1123,7 +1128,7 @@ public static class AiNotifyDiagnosticsService
             findings.Add(new AiNotifyFinding("N51", SystemHealthLevel.Critical,
                 "VS Code のポリシーで、チャットのフックが管理者のものだけに限られています",
                 $"VS Code のポリシー ChatAllowManagedHooksOnly が有効です（{string.Join("、", vsCodeRestrictions)}）。VS Code の Copilot チャットは ~/.copilot/hooks のフックを動かしません（Copilot CLI には影響しません）。",
-                "利用者側では変更できません。PC の管理者に、ポリシーの変更を相談してください。"));
+                "利用者側では変更できません。PC の管理者に、ポリシーの変更を相談してください。" + DescribeCopilotWatchAlternative(environment)));
         }
         else
         {
@@ -1158,7 +1163,37 @@ public static class AiNotifyDiagnosticsService
         }
 
         checks.Add(new AiNotifyCheck("GitHub の組織設定", AiNotifyCheckState.Skipped,
-            "この PC からは確かめられません（組織の設定で、エディターのプレビュー機能やフックが止められていることがあります）。"));
+            "この PC からは確かめられません（組織の設定で、エディターのプレビュー機能やフックが止められていることがあります）。" + DescribeCopilotWatchAlternative(environment)));
+        checks.Add(DescribeCopilotWatch(environment));
+    }
+
+    // VS Code の Copilot でフックを使えないときの代わり（フックなしの表示）の案内。
+    private static string DescribeCopilotWatchAlternative(AiNotifyDiagnosticsEnvironment environment) =>
+        environment.WatchCopilotWithoutHooks
+            ? "VS Code の Copilot は、「フックなしで表示する」がオンなので、会話の記録から作業中・完了を表示します。"
+            : "VS Code の Copilot でフックが使えないあいだは、歯車設定「AI の作業通知」の「VS Code の GitHub Copilot をフックなしで表示する」をオンにすると、作業中・完了を表示できます。";
+
+    private static AiNotifyCheck DescribeCopilotWatch(AiNotifyDiagnosticsEnvironment environment)
+    {
+        const string name = "VS Code の Copilot をフックなしで表示";
+        if (!environment.WatchCopilotWithoutHooks)
+        {
+            return new AiNotifyCheck(name, AiNotifyCheckState.Ok, "オフ（既定）です。フックだけで表示します。");
+        }
+
+        const string marker = "] Copilot watch: copilot ";
+        var today = 0;
+        DateTimeOffset? last = null;
+        foreach (var line in environment.LogLines.Where(line => line.Contains(marker, StringComparison.Ordinal)))
+        {
+            if (!TryReadLineTime(line, out var at)) continue;
+            last = at;
+            today += at.Date == environment.Now.Date ? 1 : 0;
+        }
+
+        return new AiNotifyCheck(name, AiNotifyCheckState.Ok,
+            $"オンです。会話の記録から見つけた開始・完了・中断は今日 {today} 件"
+            + (last is { } time ? $"（最後は {time.ToString("M/d HH:mm", CultureInfo.InvariantCulture)}）。" : "（まだありません）。"));
     }
 
     // VS Code のユーザー設定・ポリシーで、チャットのフックを切っていないか（Copilot のフックを動かすのは VS Code 本体）。
@@ -1211,7 +1246,7 @@ public static class AiNotifyDiagnosticsService
         findings.Add(new AiNotifyFinding("N54", SystemHealthLevel.Warning,
             "VS Code の設定で、チャットのフックが切られています",
             $"{string.Join("、", disabled)}。公式の説明では chat.useHooks はリポジトリとカスタムエージェントのフックだけを止めますが、VS Code の版や会話の種類（ローカルの会話など）によっては ~/.copilot/hooks のフックも動かなくなります。",
-            "ユーザー設定なら true に戻すか行を消し、VS Code を開き直してください。ポリシー（ChatHooks）のときは PC の管理者に相談してください。"));
+            "ユーザー設定なら true に戻すか行を消し、VS Code を開き直してください。ポリシー（ChatHooks）のときは PC の管理者に相談してください。" + DescribeCopilotWatchAlternative(environment)));
     }
 
     private static void AnalyzeLog(

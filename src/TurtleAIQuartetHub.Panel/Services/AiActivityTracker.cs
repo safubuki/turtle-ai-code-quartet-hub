@@ -11,7 +11,12 @@ public enum AiHookEventKind
     Interrupt
 }
 
-public sealed record AiHookEvent(string Tool, string EventName, AiHookEventKind Kind, string Cwd, string SessionId, string Detail = "");
+public sealed record AiHookEvent(string Tool, string EventName, AiHookEventKind Kind, string Cwd, string SessionId, string Detail = "")
+{
+    // フックなしの表示（CopilotActivityWatcher）が記録から読み取った出来事。会話の ID は必ず正しく、時刻は記録に
+    // 書かれた実際の時刻（読み取るまでに最大 1 分ほど遅れる）。フックの知らせでは false。
+    public bool IsFromRecords { get; init; }
+}
 
 public static class AiHookEventParser
 {
@@ -167,7 +172,12 @@ public sealed class AiActivityTracker
     // 完了した会話にかかった時間（その会話が作業中になってから完了まで）。完了の青と一緒に、止まった時計として見せ続ける。
     public TimeSpan? CompletedDuration { get; private set; }
 
+    // その会話を作業中として持っているか。
+    public bool IsWorking(string tool, string sessionId) =>
+        !string.IsNullOrEmpty(sessionId) && _workingSessions.ContainsKey($"{tool}:{sessionId}");
+
     // フォーカス表示中（そのウィンドウを見ている最中）に終わっても、終わったことに気づけるよう必ず光らせる。
+    // now は出来事の時刻（フックは届いた時刻、記録からの読み取りは記録に書かれた時刻）。
     // 表示（状態か、作業中の会話の数）が変わったら true を返す。
     public bool Apply(AiHookEvent hookEvent, DateTimeOffset now)
     {
@@ -179,7 +189,7 @@ public sealed class AiActivityTracker
         switch (hookEvent.Kind)
         {
             case AiHookEventKind.Start:
-                ApplyStart(tool, key, hasSessionId, IsPromptSubmit(hookEvent.EventName), now);
+                ApplyStart(tool, key, hasSessionId, IsPromptSubmit(hookEvent.EventName), now, keepNewerCompletion: hookEvent.IsFromRecords);
                 break;
             case AiHookEventKind.Stop:
             {
@@ -191,7 +201,14 @@ public sealed class AiActivityTracker
                 }
                 else
                 {
-                    finished = RemoveUnidentifiedSession(tool);
+                    // 記録から読み取った完了は ID が確実なので、ほかの会話の完了とはみなさない。
+                    finished = hookEvent.IsFromRecords ? [] : RemoveUnidentifiedSession(tool);
+                }
+
+                if (hookEvent.IsFromRecords && _needsAttention && CompletedAt > now)
+                {
+                    // 遅れて読み取った完了より新しい完了を、すでに知らせている。その時刻とかかった時間を残す。
+                    break;
                 }
 
                 // かかった時間は、終わった会話自身の分にする（数え始めを知らない完了では出さない）。
@@ -205,6 +222,10 @@ public sealed class AiActivityTracker
                 if (hasSessionId && _workingSessions.Remove(key))
                 {
                     // その会話自身の中断・終了・入力待ち（idle_prompt）。光らせず、ほかの会話の作業中も消さない。
+                }
+                else if (hookEvent.IsFromRecords)
+                {
+                    // 記録から読み取った中断は ID が確実なので、持っていない会話の分では何も止めない。
                 }
                 else if (hasSessionId && IsSessionEnd(hookEvent.EventName))
                 {
@@ -227,7 +248,7 @@ public sealed class AiActivityTracker
         return before != State || beforeCount != _workingSessions.Count;
     }
 
-    private void ApplyStart(string tool, string key, bool hasSessionId, bool isPromptSubmit, DateTimeOffset now)
+    private void ApplyStart(string tool, string key, bool hasSessionId, bool isPromptSubmit, DateTimeOffset now, bool keepNewerCompletion)
     {
         if (hasSessionId)
         {
@@ -257,7 +278,8 @@ public sealed class AiActivityTracker
 
         // 新しい指示（同じ会話での次の指示、または新しい会話の始まり）＝そのウィンドウを見ている。前の完了の光は役目を終えている。
         // 動いている会話の途中の開始（Antigravity のモデル呼び出しごとの PreInvocation）では、ほかの会話の完了の青を消さない。
-        if (isNewSession || isPromptSubmit)
+        // 記録からの読み取りは遅れて届くため、その開始よりあとに付いた（ほかの会話の）完了の青は残す。
+        if ((isNewSession || isPromptSubmit) && !(keepNewerCompletion && CompletedAt > now))
         {
             _needsAttention = false;
             CompletedAt = null;

@@ -28,6 +28,7 @@
 - ログの日時は書いたときの形式（カルチャに依存しない西暦）のまま読む。地域設定で和暦を選んだ PC でも、今日の知らせを取り違えない（2026-12-11 に修正。それまでは「ログを表示」の本日分も 0 行になりえた）。
 - 版と日時: VS Code は `インストール先\<版ごとのフォルダ>\resources\app` のうち最も新しく作られたフォルダの版（`package.json`）と作成日時、内蔵の Copilot は同じフォルダの `extensions\copilot\package.json`。拡張機能（Claude Code・Codex・旧来の Copilot Chat 拡張）は `~/.vscode/extensions/extensions.json` の `version` と `installedTimestamp`。「通知が届いている PC」と版を比べると、更新の影響かどうかを切り分けられる。
 - この PC から確かめられないもの: Claude の管理コンソールから配布される設定（サーバー配布）、GitHub の組織設定（エディターのプレビュー機能など）、Codex の `/hooks` 承認の状態。確認した内容の一覧に「—」で出す。
+- 「VS Code の Copilot をフックなしで表示」の行に、設定のオン・オフと、オンのときに会話の記録から見つけた件数（ログの `Copilot watch:`）を出す。フックの知らせ（`AI event:`）の件数には入れない。
 
 ## 伝え方の例
 
@@ -97,11 +98,11 @@ Git Bash は `CLAUDE_CODE_GIT_BASH_PATH`、`%ProgramFiles%\Git\bin\bash.exe`、`
 | N40 | Codex の設定でフックの機能が切られている（要対処） | `config.toml`（`CODEX_HOME` があればその中）の `[features]` に `hooks = false` / `codex_hooks = false` | 利用者が切った | 取り除いて Codex を開き直す | — |
 | N41 | Codex の管理設定でユーザーのフックが止められている（要対処） | `%ProgramData%\OpenAI\Codex\*.toml` に `allow_managed_hooks_only = true` または `[features] hooks = false` | PC の管理者が配布した設定 | 管理者に相談 | — |
 | N42 | Codex が別の場所の設定を読んでいる（要対処） | 環境変数 `CODEX_HOME` が `~/.codex` 以外で、その場所の `hooks.json` にハブの登録がない | 設定フォルダを移している | 解除するか、hooks.json を写して `/hooks` で承認 | `CODEX_HOME` を見て登録先を変える |
-| N50 | GitHub Copilot のポリシーでユーザーのフックが止められている（要対処） | `%ProgramData%\GitHub\Copilot\policy.d\*.json`、または `HKLM` / `HKCU\SOFTWARE\Policies\GitHub\Copilot` に `allowManagedHooksOnly` / `strictPluginOnlyCustomization`（hooks） | PC の管理者が配布したポリシー | 管理者に相談 | — |
-| N51 | VS Code のポリシーでチャットのフックが管理者のものだけ（要対処） | `HKLM` / `HKCU\SOFTWARE\Policies\Microsoft\VSCode` の `ChatAllowManagedHooksOnly` が有効 | PC の管理者が配布した VS Code のポリシー（Copilot CLI には影響しない） | 管理者に相談 | — |
+| N50 | GitHub Copilot のポリシーでユーザーのフックが止められている（要対処） | `%ProgramData%\GitHub\Copilot\policy.d\*.json`、または `HKLM` / `HKCU\SOFTWARE\Policies\GitHub\Copilot` に `allowManagedHooksOnly` / `strictPluginOnlyCustomization`（hooks） | PC の管理者が配布したポリシー | 管理者に相談。VS Code の Copilot は、歯車設定の「[フックなしで表示する](ai-notification-hooks.md#vs-code-の-github-copilot-でフックが使えないとき)」で代わりに表示できる | — |
+| N51 | VS Code のポリシーでチャットのフックが管理者のものだけ（要対処） | `HKLM` / `HKCU\SOFTWARE\Policies\Microsoft\VSCode` の `ChatAllowManagedHooksOnly` が有効 | PC の管理者が配布した VS Code のポリシー（Copilot CLI には影響しない） | 管理者に相談。許可されるまでは「フックなしで表示する」（N50 と同じ） | — |
 | N52 | Copilot が別の場所のフックを読んでいる（要対処） | 環境変数 `COPILOT_HOME` が `~/.copilot` 以外で、その場所の `hooks\turtle-ai-quartet-hub.json` にハブの登録がない | 設定フォルダを移している | 解除するか、専用ファイルを写す | `COPILOT_HOME` を見て登録先を変える |
 | N53 | Copilot のユーザー設定に `disableAllHooks` がある（注意） | `~/.copilot/settings.json` に `"disableAllHooks": true` | 利用者が設定した | わざとでなければ取り除く | — |
-| N54 | VS Code の設定でチャットのフックが切られている（注意） | `%APPDATA%\Code\User\settings.json`（Insiders も）の `chat.useHooks` / `chat.hooks.enabled` が false、またはポリシー `ChatHooks`（`HKLM` / `HKCU\SOFTWARE\Policies\Microsoft\VSCode`）が 0 | 利用者の設定、または PC の管理者のポリシー。公式の説明では `chat.useHooks` はリポジトリとカスタムエージェントのフックだけを止めるが、版や会話の種類によってはユーザーのフックにも効く | 設定なら true に戻すか消して VS Code を開き直す。ポリシーは管理者に相談 | — |
+| N54 | VS Code の設定でチャットのフックが切られている（注意） | `%APPDATA%\Code\User\settings.json`（Insiders も）の `chat.useHooks` / `chat.hooks.enabled` が false、またはポリシー `ChatHooks`（`HKLM` / `HKCU\SOFTWARE\Policies\Microsoft\VSCode`）が 0 | 利用者の設定、または PC の管理者のポリシー。公式の説明では `chat.useHooks` はリポジトリとカスタムエージェントのフックだけを止めるが、版や会話の種類によってはユーザーのフックにも効く | 設定なら true に戻すか消して VS Code を開き直す。ポリシーは管理者に相談。許可されるまでは「フックなしで表示する」（N50 と同じ） | — |
 
 環境変数は、ハブのプロセス → ユーザー → マシンの順に読む。AI ツールを VS Code の設定などで別の環境変数付きで起動しているときは、解析と食い違うことがある。
 

@@ -5,7 +5,8 @@ using TurtleAIQuartetHub.Panel.Services;
 namespace TurtleAIQuartetHub.Panel;
 
 // AI の作業状態の表示。AI ツールのフック（Claude Code / Codex / GitHub Copilot / Grok / Antigravity）が送る
-// 「指示を受けた」「応答が終わった」の明示的な通知だけを使い、画面やログからは推定しない。
+// 「指示を受けた」「応答が終わった」の明示的な通知を使い、画面やログからは推定しない。
+// 例外は、VS Code の GitHub Copilot でフックが使えない環境のつなぎの表示だけ（MainWindow.CopilotWatch.cs。既定はオフ）。
 // 許可や質問の確認は作業の途中なので、開始済みの緑の周回を続け、別の色にはしない。
 // 作業中は時間では片付けない。停止ボタンで終了の知らせを送らない AI もあるため、カードの停止ボタンで止められる。
 // ・作業中: カード枠（角丸含む）の中心線上を、一筋の緑の LED 光がふわっとゆっくり一周し、終盤で少しだけ加速して繰り返す。枠全体は点滅させない。
@@ -31,6 +32,12 @@ public partial class MainWindow
             return;
         }
 
+        // フックが届く会話はフックだけで知らせる（フックなしの表示をオンにしていても、二重に知らせない）。
+        if (hookEvent.Tool == "copilot" && hookEvent.SessionId.Length > 0)
+        {
+            _hookedCopilotSessions.TryAdd(hookEvent.SessionId, 0);
+        }
+
         // 停止ボタンなどで何が届いたかをあとから確かめられるよう、使わなかった知らせも記録する。
         if (hookEvent.Kind == AiHookEventKind.Unknown)
         {
@@ -48,12 +55,20 @@ public partial class MainWindow
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        ApplyAiEvent(hookEvent, DateTimeOffset.UtcNow, targets);
+        DiagnosticLog.Write(
+            LogLevel.Info,
+            $"AI event: {DescribeAiHookEvent(hookEvent)} -> {string.Join(",", targets.Select(slot => $"{slot.Name}:{slot.AiActivity}"))}");
+    }
+
+    // 開始・完了・中断をスロットの表示へ適用する。at は出来事の時刻。
+    private void ApplyAiEvent(AiHookEvent hookEvent, DateTimeOffset at, IReadOnlyList<WindowSlot> targets)
+    {
         var completionChanged = false;
         foreach (var slot in targets)
         {
             var hadCompletion = slot.AiActivity == AiActivityState.Done;
-            if (slot.AiTracker.Apply(hookEvent, now))
+            if (slot.AiTracker.Apply(hookEvent, at))
             {
                 slot.NotifyAiActivityChanged();
             }
@@ -71,10 +86,6 @@ public partial class MainWindow
         {
             _statusStore.SaveAiCompletionState();
         }
-
-        DiagnosticLog.Write(
-            LogLevel.Info,
-            $"AI event: {DescribeAiHookEvent(hookEvent)} -> {string.Join(",", targets.Select(slot => $"{slot.Name}:{slot.AiActivity}"))}");
     }
 
     private static string DescribeAiHookEvent(AiHookEvent hookEvent)
@@ -187,6 +198,7 @@ public partial class MainWindow
         var results = _aiNotifyHookInstaller.Uninstall();
         RefreshAiNotifySettingsStatus(results);
         _statusStore.ResetAllAiActivity();
+        _hookedCopilotSessions.Clear();
 
         DiagnosticLog.Write(
             LogLevel.Info,

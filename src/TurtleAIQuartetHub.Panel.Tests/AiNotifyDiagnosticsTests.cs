@@ -8,7 +8,7 @@ using TurtleAIQuartetHub.Panel.Services;
 // 「通知を解析」の判定と修復。実際の受け口（実行中のハブ）へは送らず、試験送信の結果は合成して渡す。
 internal static class AiNotifyDiagnosticsTests
 {
-    public const int Count = 54;
+    public const int Count = 55;
 
     private const string HealthyCheckOutput =
         "LANG=FullLanguage\nPSVERSION=5.1.26100.1\nPOLICY=MachinePolicy:Undefined\nPOLICY=UserPolicy:Undefined\n"
@@ -518,6 +518,19 @@ internal static class AiNotifyDiagnosticsTests
             Find(setting, "N54") is { Level: SystemHealthLevel.Warning, CanFix: false } fromSetting
             && fromSetting.Cause.Contains("chat.useHooks: false", StringComparison.Ordinal)
             && Find(policy, "N54") is { } fromPolicy && fromPolicy.Cause.Contains("ChatHooks", StringComparison.Ordinal));
+
+        var watching = AiNotifyDiagnosticsService.Analyze(installer, Env(home, workspace, watchCopilot: true, log:
+        [
+            "[2026-12-10T09:00:00.0000000+09:00] [INFO] Copilot watch: copilot agentStop (complete) […aaaa1111] at=08:59:30 -> A:Done",
+            "[2026-12-11T09:05:00.0000000+09:00] [INFO] Copilot watch: started.",
+            "[2026-12-11T09:06:00.0000000+09:00] [INFO] Copilot watch: copilot userPromptSubmitted […aaaa1111] at=09:05:58 -> A:Working"
+        ]), HealthyProbes());
+        const string watchCheck = "VS Code の Copilot をフックなしで表示";
+        Check(failures, "フックが止められているときの対処でフックなしの表示を案内し、オン・オフと検出した件数を確認項目に出す",
+            Find(policy, "N54")!.Remedy.Contains("フックなしで表示する」をオンにすると", StringComparison.Ordinal)
+            && policy.Checks.Single(check => check.Name == watchCheck).Result.StartsWith("オフ", StringComparison.Ordinal)
+            && watching.Checks.Single(check => check.Name == watchCheck).Result.Contains("今日 1 件（最後は 12/11 09:06）", StringComparison.Ordinal)
+            && watching.Checks.Single(check => check.Name.StartsWith("今日届いた", StringComparison.Ordinal)).Result.StartsWith("0 件", StringComparison.Ordinal));
     }
 
     // ---------------------------------------------------------------- 補助
@@ -543,7 +556,8 @@ internal static class AiNotifyDiagnosticsTests
         Dictionary<string, string>? variables = null,
         Dictionary<string, Dictionary<string, string>>? policies = null,
         IReadOnlyList<string>? log = null,
-        bool openSlots = true)
+        bool openSlots = true,
+        bool watchCopilot = false)
     {
         var system = Path.Combine(home, "Windows", "System32");
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -572,7 +586,8 @@ internal static class AiNotifyDiagnosticsTests
             OtherHubProcessCount = otherHubs,
             LogLines = log ?? ["[2026-12-11T09:00:00.0000000+09:00] [INFO] AI event: claude Stop […12345678] -> A:Done"],
             SlotCount = 4,
-            OpenSlots = openSlots ? [("A", workspace)] : []
+            OpenSlots = openSlots ? [("A", workspace)] : [],
+            WatchCopilotWithoutHooks = watchCopilot
         };
     }
 

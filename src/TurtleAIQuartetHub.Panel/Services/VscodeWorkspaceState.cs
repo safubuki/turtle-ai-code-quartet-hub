@@ -114,6 +114,23 @@ public static class VscodeWorkspaceState
             : candidate.WorkspacePath;
     }
 
+    /// <summary>
+    /// 指定したローカルのワークスペースを開いたときに VS Code が使う保存先（workspaceStorage/&lt;ハッシュ&gt;）。
+    /// 同じフォルダを作り直すとハッシュが変わるため、複数あればすべて返す。走査結果は共用のキャッシュを使う。
+    /// </summary>
+    internal static IReadOnlyList<string> FindStorageDirectories(string slotName, string workspacePath, AppConfig config)
+    {
+        var normalized = AiActivitySlotMatcher.NormalizeLocalPath(workspacePath);
+        return normalized.Length == 0
+            ? []
+            : TryReadWorkspacePathCandidates(AppConfig.VsCodeApplicationId, slotName, config)
+                .Where(candidate => string.Equals(
+                    AiActivitySlotMatcher.NormalizeLocalPath(candidate.WorkspacePath), normalized, StringComparison.OrdinalIgnoreCase))
+                .Select(candidate => candidate.StorageDirectory)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+    }
+
     private static IReadOnlyList<WorkspacePathCandidate> TryReadWorkspacePathCandidates(
         string? applicationId,
         string slotName,

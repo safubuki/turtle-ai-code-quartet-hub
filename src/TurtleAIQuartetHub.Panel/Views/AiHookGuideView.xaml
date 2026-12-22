@@ -329,7 +329,7 @@
               </Grid>
             </StackPanel>
           </Border>
-          <TextBlock Text="チャット画面や履歴は見ません。カルテットハブが閉じていると受け口が無く、知らせは保存も再送もしません。"
+          <TextBlock Text="チャット画面や履歴は見ません（「VS Code の GitHub Copilot をフックなしで表示する」をオンにしたときだけ、Copilot の会話の記録を読みます）。カルテットハブが閉じていると受け口が無く、知らせは保存も再送もしません。"
                      Margin="0,10,0,0" Style="{StaticResource GuideBody}" />
         </StackPanel>
 

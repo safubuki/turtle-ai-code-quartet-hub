@@ -78,6 +78,8 @@ VS Code を 4 画面で並べるだけのツールではなく、**同じワー�
 
 Claude Code / Codex / GitHub Copilot / Grok / Antigravity の**公式フック機能だけ**を使い、画面やログからの推測なしで作業中・完了をリアルタイム表示します。IDE のチャット欄・CLI のどちらで使っても同じ色・動きで通知されます。
 
+> 会社の設定などで **VS Code の GitHub Copilot のフックが使えない PC** では、歯車設定の「VS Code の GitHub Copilot をフックなしで表示する」（既定オフ）をオンにすると、PC に残る会話の記録から同じ表示をします。完了は最大 1 分ほど遅れることがあります。[くわしく](docs/guides/ai-notification-hooks.md#vs-code-の-github-copilot-でフックが使えないとき)
+
 - **複数会話の独立管理**: 同じウィンドウ内で複数の AI 会話を並行実行しても会話ごとに管理し（1 スロット最大 8 件）、**作業中の会話 1 つにつき 1 筋（最大 4 筋）の緑 LED** がカード枠線（極小表示は本体円の外周）を滑らかに周回します。先に 1 つ完了しても他の会話の作業中表示は消えません。
 - **経過時間と再起動復元**: 作業中は小さなストップウォッチ（例: `12:05`）が進み、応答完了で時計を止めて所要時間を青で表示し続けます。未確認の青表示は、対象ウィンドウが開いていればハブを再起動しても復元され、ツールチップで完了時刻を確認できます。
 - **手動停止と一括リセット**: Copilot の停止ボタンなど、ツール側から中断通知が届かない場合は、作業中だけカード右上に出る **`■` 停止ボタン**（縮小・極小は右クリックメニュー）で表示だけを止められます。全スロットを一括で待機へ戻すときは、歯車設定の `AI 状態をリセット` を使います。
@@ -341,6 +343,7 @@ Copy-Item .\config\turtle-ai-quartet-hub.example.json (Join-Path $configDir 'tur
 | `launchTimeoutSeconds` / `remoteReconnectTimeoutSeconds` | `20` / `5` | 起動待ち時間・SSH/Remote 再接続待ち時間（秒） |
 | `statusRefreshIntervalMilliseconds` | `1000` | 管理中ウィンドウ状態とワークスペース表示の更新間隔（ミリ秒） |
 | `checkPullRequestUpdates` | `true` | `gh api notifications` で PR 未読通知を確認するか（`false` で `gh` 非実行） |
+| `watchCopilotWithoutHooks` | `false` | フックが使えない PC 用。VS Code の GitHub Copilot の作業中・完了を、会話の記録から表示するか（歯車設定「AI の作業通知」で切り替え） |
 | `microGhostOpacityEnabled` / `microGhostOpacityPercent` | `true` / `30` | 極小ダイヤルの非ホバー透過と濃度（`10`〜`90` の 10% 刻み） |
 | `useDedicatedUserDataDirs` / `inheritMainUserState` | `false` / `false` | 上図の比較参照。歯車設定の「VS Code の設定」で切り替え可能。専用時は、いつもの VS Code で変わった項目だけを起動時に引き継ぐ。いつもの `settings.json` はハブから書き換えない |
 | `keepDedicatedUserData` | `false` | 専用から共有へ画面で切り替えたとき、以前の `user-data` を自動削除しないための印（「片付ける」で解除） |
@@ -360,6 +363,7 @@ Copy-Item .\config\turtle-ai-quartet-hub.example.json (Join-Path $configDir 'tur
 - スロット、控え、ワークスペース履歴、VS Code 専用 user-data-dir はすべてローカル PC 内に保存されます。
 - アプリ独自の利用状況送信（テレメトリ）は一切行いません。
 - AI の作業通知は、PC 内の名前付きパイプで **ツール名・イベント名・作業フォルダ・セッション ID のみ** を受け取ります。プロンプトや応答の本文は受け取らず、外部へも送信しません。
+- 「VS Code の GitHub Copilot をフックなしで表示する」（既定オフ）をオンにしたときだけ、VS Code と Copilot が PC に残す会話の記録ファイルを読みます。使うのは **種類・時刻・状態・作業フォルダ・会話 ID のみ** で、本文は保存も表示も送信もしません。
 
 ---
 

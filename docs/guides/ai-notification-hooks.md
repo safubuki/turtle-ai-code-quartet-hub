@@ -6,7 +6,7 @@
 
 カルテットハブは、Turtle AI Code Quartet Hub の名前です。
 
-カルテットハブは、AI のチャット画面を見て状態を推測しません。色を変えるのは、開いているカルテットハブ自身です。AI はカードや A〜D アイコンを光らせません。開始や終了のタイミングで、登録済みのフックのプログラムを一度起動するだけです。
+カルテットハブは、AI のチャット画面を見て状態を推測しません。色を変えるのは、開いているカルテットハブ自身です。AI はカードや A〜D アイコンを光らせません。開始や終了のタイミングで、登録済みのフックのプログラムを一度起動するだけです。例外は、VS Code の GitHub Copilot でフックが使えない PC のための[つなぎの表示](#vs-code-の-github-copilot-でフックが使えないとき)だけです（既定はオフ）。
 
 **青いホタル点滅は、「応答が終わった」という意味だけです。** 許可や質問で止まっていても、作業の途中なので、枠を回る緑の光が続きます。変更が正しいことや、テストが成功したことは表しません。Claude Code、Codex、GitHub Copilot、Grok、Antigravity で、色や動きは変えません。
 
@@ -204,6 +204,35 @@ Grok は、Claude 用の `~/.claude/settings.json` も実行することがあ�
 
 Grok と Antigravity の `Stop`、および開始フックは、フックの出力によって処理を止められます。通知スクリプトは空の `{}` を出して終了コード 0 で終わり、止めたり続けさせたりしません。Grok の `StopCancelled` は、次の指示の開始より遅れて届くことがあります。遅れて届いたときは、すでに始まった作業に対して、完了の光が付くことがあります。Antigravity の Windows フック実行系は `-File "..."` の引用符を拒否するため、空白がないパスは無引用の `/` 区切り、ユーザーホームに空白があるときは `hooks.json` 基準の相対パス `../../.turtle-ai-quartet-hub/ai-notify.ps1` で登録します。
 
+## VS Code の GitHub Copilot でフックが使えないとき
+
+VS Code の GitHub Copilot のフックはプレビュー機能のため、会社の設定などで止められていることがあります（Copilot CLI のフックは使える場合があります）。その PC だけ、歯車設定の「AI の作業通知」→ **「VS Code の GitHub Copilot をフックなしで表示する」** をオンにすると、フックと同じ緑と青で表示します。フックが使えるようになるまでのつなぎで、**既定はオフ**です。フックが使える PC では、オフのままにしてください。
+
+オンのあいだ、カルテットハブは、開いているスロットの会話の記録を 2 秒ごとに見ます。VS Code と Copilot が PC に残しているファイルを読むだけで、VS Code の設定は変えません。使うのは種類・時刻・状態の番号だけで、指示や返答の本文は保存も表示もしません。
+
+| 会話の動かし方 | 読む記録 | 作業中（緑） | 完了（青）・中断 |
+|---|---|---|---|
+| ローカル（VS Code の Copilot チャット） | `%APPDATA%\Code\User\workspaceStorage\<ハッシュ>\` の `GitHub.copilot-chat\transcripts` と `chatSessions` | 多くは 2〜3 秒。続きから再開した会話などでは、1 分ほどかかることがある | VS Code が約 60 秒ごとに保存するため、最大 1 分ほど遅れる |
+| Copilot（Agent Host） | `~/.copilot/session-state/<会話 ID>/events.jsonl` | 2 秒ほど | 2〜4 秒ほど |
+
+遅れて見つけたときも、完了の時刻とかかった時間は、記録に書かれた実際の時刻を使います。
+
+表示がずれないように、次のようにしています。
+
+- **古い記録**：オンにした時点・スロットを開いた時点より後に増えた分だけを読みます。前の時刻の出来事は使いません。
+- **複数の会話・複数のウィンドウ**：記録は会話ごと・フォルダごとに分かれているため、会話ごとに別々に開始と終了を決めます。
+- **サブエージェント**：親の会話の応答が終わるまで、完了にしません。
+- **長い処理**：動きがないことを理由に、完了とはみなしません。終わりは、終わったと記録されたときだけ知らせます。
+- **フックが基本**：フックの知らせが届いた会話には使いません。オンのままフックが使えるようになっても、二重には知らせません。
+
+できないこともあります。
+
+- SSH などのリモートのフォルダは対象外です。フォルダを開いていないウィンドウも対象外です。
+- 応答の途中で VS Code のウィンドウを再読み込みすると、緑が残ることがあります。カードの停止ボタン（■）で止められます。
+- VS Code や Copilot の更新で記録の形が変わると、表示されなくなることがあります。
+
+動いているかは、設定の下に出る「見張っているスロット」「最後の検出」か、「ログを表示」の `Copilot watch:` で確かめられます（フックの知らせは `AI event:`）。
+
 ## 届かないとき
 
 まず歯車設定の「AI の作業通知」→ **「通知を解析」** を押します。受け口・PowerShell・各ツールの登録・AI ツール側の設定と管理ポリシー・今日届いた知らせを順に確かめ、原因を診断コード（N13 など）で示します。通知スクリプトや登録の不足、Claude Code の `disableAllHooks` は「直せる問題を修復」で直せます。コードの意味は [AI の作業通知の解析 診断コード一覧](ai-notify-diagnostics.md) にあります。
@@ -217,7 +246,7 @@ Grok と Antigravity の `Stop`、および開始フックは、フックの出�
 | 設定と共通スクリプトがあるか | 各行の「設定を見る」と「フォルダ」。設定しただけでは、ツール側の読み込み完了は保証しません |
 | 作業フォルダが、開いているスロットと合うか | 同じローカルフォルダか、作業フォルダの配下だけが対象です。控えだけのスロットや、ウィンドウの無いスロットへは届けません |
 | SSH などのリモートではないか | `vscode-remote://...` のような場所は、今は照合しません |
-| 対応する出来事が起きているか | カルテットハブは画面・チャット履歴・ログから状態を推測しません |
+| 対応する出来事が起きているか | カルテットハブは画面・チャット履歴・ログから状態を推測しません（VS Code の GitHub Copilot の[つなぎの表示](#vs-code-の-github-copilot-でフックが使えないとき)をオンにしたときを除く） |
 | カルテットハブが受け取った記録があるか | 歯車 →「ログを表示」で `AI event:` を探します。例: `AI event: codex Stop -> A:Done` |
 
 `AI event:` は、知らせの意味が分かり、少なくとも1つのスロットに結びついたあとに出ます。記録が無いことだけでは、「フックが動かなかった」「送れなかった」「対象外だった」「フォルダが違った」のどれかは決まりません。
@@ -244,12 +273,13 @@ Grok と Antigravity の `Stop`、および開始フックは、フックの出�
 | [SingleInstanceCoordinator.cs](../../src/TurtleAIQuartetHub.Panel/Services/SingleInstanceCoordinator.cs) | カルテットハブ側の名前付きパイプ受信 |
 | [App.xaml.cs](../../src/TurtleAIQuartetHub.Panel/App.xaml.cs) | 受信を画面の処理へ渡す。通知だけではカルテットハブを起動しない |
 | [MainWindow.AiActivity.cs](../../src/TurtleAIQuartetHub.Panel/MainWindow.AiActivity.cs) | スロットの照合、表示の更新、ログ、光を消す処理 |
+| [CopilotActivityWatcher.cs](../../src/TurtleAIQuartetHub.Panel/Services/CopilotActivityWatcher.cs) / [CopilotRecordReaders.cs](../../src/TurtleAIQuartetHub.Panel/Services/CopilotRecordReaders.cs) / [MainWindow.CopilotWatch.cs](../../src/TurtleAIQuartetHub.Panel/MainWindow.CopilotWatch.cs) | フックなしの表示。記録から開始・完了・中断を決める処理、増えた分だけの読み取り、画面への適用と設定 |
 | [AiActivityTracker.cs](../../src/TurtleAIQuartetHub.Panel/Services/AiActivityTracker.cs) | 出来事の意味、セッションの管理、ローカルパスの照合 |
 | [MainWindow.AiHookSettings.cs](../../src/TurtleAIQuartetHub.Panel/MainWindow.AiHookSettings.cs) | フォルダを開く、設定の読み取り専用プレビュー |
 | [MainWindow.AiHookGuide.cs](../../src/TurtleAIQuartetHub.Panel/MainWindow.AiHookGuide.cs) | 設定枠の中でのガイド表示、戻る、スクロール位置の保持 |
 | [AiHookGuideView.xaml](../../src/TurtleAIQuartetHub.Panel/Views/AiHookGuideView.xaml) | カルテットハブの設定画面にある3タブ。通知の流れは、AIツール / フックのプログラム / カルテットハブと、名前付きパイプの一方通行 |
 | [MainWindow.xaml](../../src/TurtleAIQuartetHub.Panel/MainWindow.xaml) | 設定画面とバッジの表示 |
 | [AiNotifyDiagnosticsService.cs](../../src/TurtleAIQuartetHub.Panel/Services/AiNotifyDiagnosticsService.cs) / [MainWindow.AiNotifyDiagnostics.cs](../../src/TurtleAIQuartetHub.Panel/MainWindow.AiNotifyDiagnostics.cs) | 「通知を解析」の判定・試験送信・修復と、結果の画面。診断コードは [ai-notify-diagnostics.md](ai-notify-diagnostics.md) |
-| [AiActivityTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiActivityTests.cs) / [AiHookLocationTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiHookLocationTests.cs) / [AiNotifyDiagnosticsTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiNotifyDiagnosticsTests.cs) | 出来事、状態、照合、設定の保持、閲覧、解析と修復の回帰確認 |
+| [AiActivityTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiActivityTests.cs) / [AiHookLocationTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiHookLocationTests.cs) / [AiNotifyDiagnosticsTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/AiNotifyDiagnosticsTests.cs) / [CopilotActivityWatcherTests.cs](../../src/TurtleAIQuartetHub.Panel.Tests/CopilotActivityWatcherTests.cs) | 出来事、状態、照合、設定の保持、閲覧、解析と修復、フックなしの表示の回帰確認 |
 
 図はリポジトリ内の SVG です。拡大するときは、[色が変わるまでの5つ](../assets/ai-notification-who-moves.svg)、[状態とフック](../assets/ai-notification-hooks-basics.svg)、[カルテットハブへの届き方](../assets/ai-notification-to-app.svg)、[バッジの変化](../assets/ai-notification-states.svg)、[実装の経路](../assets/ai-notification-flow.svg) を直接開いてください。

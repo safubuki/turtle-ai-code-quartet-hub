@@ -89,6 +89,7 @@ if (group is null or "ai")
 await AiActivityTests.RunAsync(failures);
 AiHookLocationTests.Run(failures);
 await AiNotifyDiagnosticsTests.RunAsync(failures);
+CopilotActivityWatcherTests.Run(failures);
 }
 
 if (group is null or "ui")
@@ -137,6 +138,7 @@ Console.WriteLine($"容量の解析（診断コード）のチェックに合格
 Console.WriteLine($"AI の作業通知（状態・スロット特定・フック設定）のチェックに合格しました ({AiActivityTests.Count}/{AiActivityTests.Count})。");
 Console.WriteLine($"AI フックの保存先・閲覧チェックに合格しました ({AiHookLocationTests.Count}/{AiHookLocationTests.Count})。");
 Console.WriteLine($"AI の作業通知の解析・修復のチェックに合格しました ({AiNotifyDiagnosticsTests.Count}/{AiNotifyDiagnosticsTests.Count})。");
+Console.WriteLine($"VS Code の GitHub Copilot をフックなしで表示する機能のチェックに合格しました ({CopilotActivityWatcherTests.Count}/{CopilotActivityWatcherTests.Count})。");
 Console.WriteLine($"AI 作業中 LED 周回エフェクトのチェックに合格しました ({AiOrbitGlowTests.Count}/{AiOrbitGlowTests.Count})。");
 Console.WriteLine($"AI 完了ホタル点滅・IDE/CLI 枠切り抜きのチェックに合格しました ({AiDoneFireflyTests.Count}/{AiDoneFireflyTests.Count})。");
 Console.WriteLine($"配布ビルド前のアプリ自動終了チェックに合格しました ({PublishStopPanelTests.Count}/{PublishStopPanelTests.Count})。");
