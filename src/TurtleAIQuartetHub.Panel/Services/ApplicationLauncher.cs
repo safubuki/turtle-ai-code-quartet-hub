@@ -37,6 +37,8 @@ public sealed class ApplicationLauncher
         LaunchWindowCloakSession? cloakSession = null,
         IReadOnlyCollection<IntPtr>? assignedOtherHandles = null)
     {
+        // ハブの起動後に変わった PATH などを、これから開くアプリへ正しく渡す。
+        await Task.Run(ProcessEnvironmentRefresher.Refresh, cancellationToken);
         if (application.IsVsCode)
         {
             return await _vscodeLauncher.LaunchMissingAsync(slots, config, cancellationToken, cloakSession, assignedOtherHandles);
@@ -62,7 +64,11 @@ public sealed class ApplicationLauncher
 
         try
         {
-            await Task.Run(() => StartApplication(application, []), cancellationToken);
+            await Task.Run(() =>
+            {
+                ProcessEnvironmentRefresher.Refresh();
+                return StartApplication(application, []);
+            }, cancellationToken);
             return new ApplicationOpenResult(true, false, $"{application.DisplayName} の起動コマンドを送信しました。");
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or FileNotFoundException)

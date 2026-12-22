@@ -39,7 +39,7 @@ public sealed class UpdateBadgeStateStore
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
             var document = new Document { LastSeen = new Dictionary<string, DateTimeOffset>(_lastSeen) };
-            File.WriteAllText(_filePath, JsonSerializer.Serialize(document, JsonOptions));
+            AtomicFile.WriteAllText(_filePath, JsonSerializer.Serialize(document, JsonOptions));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

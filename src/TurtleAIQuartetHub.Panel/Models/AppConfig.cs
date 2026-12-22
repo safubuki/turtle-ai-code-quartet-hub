@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TurtleAIQuartetHub.Panel.Services;
 
 namespace TurtleAIQuartetHub.Panel.Models;
 
@@ -36,6 +37,10 @@ public sealed class AppConfig
     public bool UseDedicatedUserDataDirs { get; set; }
 
     public bool InheritMainUserState { get; set; }
+
+    // 専用から共有へ画面で切り替えたとき、以前の user-data（サインイン・チャット履歴など）を
+    // 起動時の自動回収で消さないための印。設定画面の「片付ける」で false に戻す。
+    public bool KeepDedicatedUserData { get; set; }
 
     // 歯車設定からネットワーク設定をハブ側で管理するか。
     // 専用プロファイルの既存 settings.json は起動時に上書きしない。
@@ -87,23 +92,45 @@ public sealed class AppConfig
     [JsonIgnore]
     public string ConfigSource { get; private set; } = "built-in defaults";
 
-    public static AppConfig Load()
+    // 設定ファイルが壊れていて読めなかったときの案内。正常に読めたときは null。
+    [JsonIgnore]
+    public string? LoadWarning { get; private set; }
+
+    public static AppConfig Load() => Load(CandidatePaths());
+
+    internal static AppConfig Load(IEnumerable<string> candidatePaths)
     {
-        foreach (var path in CandidatePaths())
+        string? warning = null;
+        foreach (var path in candidatePaths)
         {
             if (!File.Exists(path))
             {
                 continue;
             }
 
-            var json = File.ReadAllText(path);
-            var config = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? new AppConfig();
+            AppConfig config;
+            try
+            {
+                config = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path), JsonOptions) ?? new AppConfig();
+            }
+            catch (JsonException ex)
+            {
+                // 1 か所の書き間違いでパネルごと起動できなくなるのを避け、次の候補か既定値で続ける。
+                // 次の保存で上書きされるので、元の内容は退避しておく。
+                var broken = AtomicFile.TryPreserveBroken(path);
+                warning ??= $"設定ファイルを読めなかったため既定値で起動しました（{Path.GetFileName(path)} {ex.LineNumber + 1} 行目付近）。"
+                    + (broken is null ? string.Empty : $"元の内容は {broken} に残しています。");
+                DiagnosticLog.Write(LogLevel.Warn, $"Config could not be parsed: {path}: {ex.Message}");
+                continue;
+            }
+
             config.ConfigSource = path;
+            config.LoadWarning = warning;
             config.Normalize();
             return config;
         }
 
-        var fallback = new AppConfig();
+        var fallback = new AppConfig { LoadWarning = warning };
         fallback.Normalize();
         return fallback;
     }
@@ -118,7 +145,7 @@ public sealed class AppConfig
         Normalize();
         var path = GetUserConfigPath();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
+        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
         ConfigSource = path;
     }
 

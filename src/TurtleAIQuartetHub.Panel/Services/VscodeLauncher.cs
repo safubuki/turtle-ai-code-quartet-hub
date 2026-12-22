@@ -33,9 +33,24 @@ public sealed class VscodeLauncher
         _windowEnumerator = windowEnumerator;
     }
 
+    // 起動ボタンの状態更新で毎秒・スロットごとに呼ばれる。都度 PATH を総当たりすると、
+    // PATH にネットワークドライブがある環境では UI スレッドがその応答待ちになる。
+    private static readonly TimeSpan CommandAvailabilityTtl = TimeSpan.FromSeconds(15);
+    private (string Command, bool Available, long CheckedAt)? _commandAvailability;
+    private string? _lastCandidateLog;
+
     public bool IsCodeCommandAvailable(string codeCommand)
     {
-        return ResolveCodeCommand(codeCommand) is not null;
+        if (_commandAvailability is { } cached
+            && string.Equals(cached.Command, codeCommand, StringComparison.Ordinal)
+            && Stopwatch.GetElapsedTime(cached.CheckedAt) < CommandAvailabilityTtl)
+        {
+            return cached.Available;
+        }
+
+        var available = ResolveCodeCommand(codeCommand) is not null;
+        _commandAvailability = (codeCommand, available, Stopwatch.GetTimestamp());
+        return available;
     }
 
     public async Task<IReadOnlyList<WindowAssignment>> LaunchMissingAsync(
@@ -453,7 +468,7 @@ public sealed class VscodeLauncher
         {
             // 候補ウィンドウはあるのに 1 つも受理できなかったとき、なぜ弾いたのかを残す。
             // 「No new window」だけだと専用 user-data の lock 待ちなのか別原因か切り分けられないため。
-            DiagnosticLog.Write(
+            LogCandidateOnce(
                 $"No VS Code window accepted for slot {slot.Name}: "
                 + $"{windows.Count} unknown candidate(s) rejected by IsExpectedNewWindow "
                 + $"(dedicated={config.UseDedicatedUserDataDirs}, launchPath={launchPath ?? "<none>"}). "
@@ -461,6 +476,16 @@ public sealed class VscodeLauncher
         }
 
         return match;
+    }
+
+    // 起動待ちの 250 ms ごとの確認で同じ行を書き続けないよう、内容が変わったときだけ残す。
+    private void LogCandidateOnce(string message)
+    {
+        if (!string.Equals(_lastCandidateLog, message, StringComparison.Ordinal))
+        {
+            _lastCandidateLog = message;
+            DiagnosticLog.Write(message);
+        }
     }
 
     private static bool IsExpectedNewWindow(
@@ -488,10 +513,7 @@ public sealed class VscodeLauncher
         {
             // 専用 user-data モードでは、slot の code.lock がまだ書かれていない（=起動直後）か、
             // lock のプロセスが死んでいる間は、ワークスペース付き起動のウィンドウを一切受理しない。
-            // ここで何度も弾かれ続けるとタイムアウトに至るので、その状況を残す。
-            DiagnosticLog.Write(
-                $"Rejecting VS Code window for slot {slot.Name} (pid={window.ProcessId}, title='{window.Title}'): "
-                + "dedicated user-data with launch path but no live code.lock owner yet.");
+            // 弾いた候補は FindExpectedNewWindow がまとめて記録する。
             return false;
         }
 
@@ -746,7 +768,8 @@ public sealed class VscodeLauncher
         var startInfo = new ProcessStartInfo
         {
             FileName = codeCommand,
-            UseShellExecute = false
+            UseShellExecute = false,
+            WorkingDirectory = GetWorkingDirectory(launchPath)
         };
 
         AddLaunchArguments(startInfo.ArgumentList, slot, config, launchPath);
@@ -771,10 +794,22 @@ public sealed class VscodeLauncher
             Arguments = $"/d /s /c \"{wrappedCommand}\"",
             UseShellExecute = false,
             CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden
+            WindowStyle = ProcessWindowStyle.Hidden,
+            WorkingDirectory = GetWorkingDirectory(launchPath)
         };
         VscodeUserSettings.ApplyManagedProxyEnvironment(startInfo, config, SlotUserDataPaths.GetEffectiveUserDataDirectory(slot, config));
         return startInfo;
+    }
+
+    // 指定しないとハブの作業フォルダ（配布フォルダなど）を引き継ぎ、VS Code が動いている間
+    // そのフォルダの更新・削除を妨げる。相対パスの設定だけは従来の基準のまま解決させる。
+    private static string GetWorkingDirectory(string? launchPath)
+    {
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var isRelative = !string.IsNullOrWhiteSpace(launchPath)
+            && !IsRemoteOrVirtualUri(launchPath)
+            && !Path.IsPathFullyQualified(launchPath);
+        return isRelative || !Directory.Exists(userProfile) ? string.Empty : userProfile;
     }
 
     private void KillZombieProcess(WindowSlot slot, AppConfig config)

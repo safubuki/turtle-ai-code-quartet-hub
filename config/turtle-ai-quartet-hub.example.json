@@ -4,6 +4,7 @@
   "gap": 6,
   "useDedicatedUserDataDirs": false,
   "inheritMainUserState": false,
+  "keepDedicatedUserData": false,
   "manageVsCodeUserSettings": false,
   "vsCodeUseHttpProxy": false,
   "vsCodeHttpProxy": "",

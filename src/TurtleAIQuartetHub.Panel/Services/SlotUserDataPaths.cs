@@ -124,16 +124,43 @@ public static class SlotUserDataPaths
             DiagnosticLog.Write(ex);
         }
 
+        PrepareDedicatedSettings(targetDirectory, GetInstalledUserDataDirectory(codeCommand), config, slot.Name);
+    }
+
+    // 専用プロファイルの設定ファイルだけを準備する。storage.json / Cache / WebStorage はここでは触らない。
+    internal static void PrepareDedicatedSettings(
+        string targetDirectory,
+        string? standardDirectory,
+        AppConfig config,
+        string slotName)
+    {
+        // いつもの VS Code で変えた設定のうち、このパネルで変えていない項目だけを引き継ぐ。
+        try
+        {
+            var applied = VscodeSettingsSync.PullChanges(targetDirectory, standardDirectory);
+            if (applied.Count > 0)
+            {
+                DiagnosticLog.Write($"Pulled {applied.Count} VS Code setting change(s) into slot {slotName}: {string.Join(", ", applied)}");
+            }
+        }
+        catch (Exception ex)
+        {
+            // 手で編集中の壊れた settings.json など。パネル側の内容はそのまま残す。
+            DiagnosticLog.Write(ex);
+        }
+
         // settings.json が無い初回だけ Roaming の通常 VS Code と共有する。
         // 既存ファイルはその窓で保存した変更を優先し、再リンク・上書きしない。
         // リンクを共有したままの場合は Roaming 側へ restoreWindows を書かない。
-        // storage.json / Cache / WebStorage はここでは触らない。
         try
         {
-            VscodeUserSettings.TryShareInstalledSettingsFile(
-                targetDirectory,
-                GetInstalledUserDataDirectory(codeCommand));
-            VscodeUserSettings.SynchronizeDedicatedSlotSettings(targetDirectory, config, codeCommand);
+            VscodeUserSettings.TryShareInstalledSettingsFile(targetDirectory, standardDirectory);
+            VscodeUserSettings.MergeDedicatedSlotSettings(targetDirectory, config, standardDirectory);
+            if (!VscodeSettingsSync.HasSettingsBaseline(targetDirectory)
+                || VscodeUserSettings.SharesInstalledSettingsFile(targetDirectory, standardDirectory))
+            {
+                VscodeSettingsSync.RecordSettingsBaseline(targetDirectory, standardDirectory);
+            }
         }
         catch (Exception ex)
         {
@@ -179,7 +206,8 @@ public static class SlotUserDataPaths
 
         // 共有プロファイル運用ではスロット別 user-data は使わない。過去の専用プロファイルが
         // 残っていると Cache / WebStorage だけで数 GB になるため、起動時に回収する。
-        if (!config.UseDedicatedUserDataDirs && VscodeCacheStorage.IsUnlinkedDirectory(slotUserDataRoot))
+        // 画面の操作で共有へ切り替えた直後は、サインインやチャット履歴を戻せるよう残す（キャッシュだけ回収する）。
+        if (!config.UseDedicatedUserDataDirs && !config.KeepDedicatedUserData && VscodeCacheStorage.IsUnlinkedDirectory(slotUserDataRoot))
         {
             reclaimed += FileSystemCleanup.DeleteDirectoryBestEffort(slotUserDataRoot, canContinue);
         }
@@ -189,7 +217,7 @@ public static class SlotUserDataPaths
             reclaimed += PruneRegenerableCaches(installedDirectory, canContinue);
         }
 
-        if (config.UseDedicatedUserDataDirs && VscodeCacheStorage.IsUnlinkedDirectory(slotUserDataRoot))
+        if ((config.UseDedicatedUserDataDirs || config.KeepDedicatedUserData) && VscodeCacheStorage.IsUnlinkedDirectory(slotUserDataRoot))
         {
             foreach (var slotDirectory in Directory.EnumerateDirectories(slotUserDataRoot))
             {

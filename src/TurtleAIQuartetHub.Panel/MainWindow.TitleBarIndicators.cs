@@ -75,6 +75,12 @@ public partial class MainWindow
             {
                 ApplySystemHealth(summary);
             }
+
+            await CheckLingeringVscodeAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // パネル終了時のキャンセル。
         }
         catch (Exception ex)
         {

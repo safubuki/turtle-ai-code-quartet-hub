@@ -34,13 +34,13 @@ VS Code: V3（3.8 GB）・V10（1.9 GB）／合計 6.0 GB
 
 | コード | 現象 | 判定（注意 / 要対処） | 想定原因 | 利用者の対処 | 開発側の改善案 |
 |---|---|---|---|---|---|
-| H1 | 使われていない `user-data` が残っている | `useDedicatedUserDataDirs=false` で `user-data` が 50 MB / 1 GB 以上 | 以前スロット別プロファイルを使っていたときのデータ。起動時の自動削除（`SlotUserDataPaths.ReclaimUnusedUserData`）が、VS Code の窓によるロックで消し残った | VS Code をすべて閉じてからハブを再起動 | スロットの窓が閉じたタイミングで回収を再試行する。ディスク整理の候補に「安全」で追加する。消し残ったファイル名をログに出す |
+| H1 | 使われていない `user-data` が残っている | `useDedicatedUserDataDirs=false` で `user-data` が 50 MB / 1 GB 以上 | 以前スロット別プロファイルを使っていたときのデータ。①画面で「いつもの VS Code と同じ」へ切り替えたあと、戻せるように残している（`keepDedicatedUserData=true`）。②起動時の自動削除（`SlotUserDataPaths.ReclaimUnusedUserData`）が、VS Code の窓によるロックで消し残った | ①なら歯車設定の「VS Code の設定」で「片付ける」を 2 回押す。そのあと（②も同じ）VS Code をすべて閉じてからハブを再起動 | スロットの窓が閉じたタイミングで回収を再試行する。ディスク整理の候補に「安全」で追加する。消し残ったファイル名をログに出す |
 | H2 | スロット別のキャッシュが大きい | 専用プロファイル有効で、各スロットの再生成キャッシュ合計が 500 MB / 2 GB 以上 | VS Code のプロセスが一つでも残っている間は回収を見送る | VS Code をすべて終了してハブを再起動。不要なら `useDedicatedUserDataDirs=false` | 終了後の回収再試行やディスク整理の候補への追加 |
 | H3 | スロット別のワークスペースデータが大きい | 各スロットの `User\workspaceStorage` 合計が 1 GB / 3 GB 以上 | Copilot のチャット履歴などがスロットごとに溜まる。同じフォルダを別スロットで開くと重複する | 消えたフォルダの分を整理。大きいものはチャット履歴なので確認してから削除 | ワークスペース別の内訳表示。消えたフォルダの分をディスク整理の候補（注意）に追加する |
 | H4 | スロット別の拡張機能データが大きい | 各スロットの `User\globalStorage` 合計が 1 GB / 3 GB 以上（最大の拡張機能名を表示） | 拡張機能のインデックスやキャッシュがスロットごとに作られる | 該当拡張機能のキャッシュ削除・アンインストール | 拡張機能別の内訳表示。よく大きくなる拡張機能の個別案内を追加する |
 | H5 | スロット別のブラウザ保存領域が大きい | 各スロットの WebStorage 等の合計が 1 GB / 3 GB 以上（CacheStorage の内訳付き） | Web ビューのキャッシュと保存データ。VS Code のプロセス残存中は回収されない | VS Code をすべて終了してハブを再起動すると CacheStorage を自動回収。WebStorage 全体は削除しない | CacheStorage 限定の回収・内訳表示を実装済み（2026-11-07） |
 | H6 | 今のスロット名に対応しないデータがある | `user-data` 内の A〜D 以外のフォルダが 50 MB / 1 GB 以上 | 以前のスロット名で作られたデータ。ハブは使わず自動削除もしない | VS Code を閉じて該当フォルダを削除 | 起動時の回収対象に加える。ディスク整理の候補に「安全」で追加する |
-| H7 | ハブのログが大きい | `panel*.log` の合計が 10 MB 以上（注意のみ） | 切り詰めは起動時だけ（2 MB 超で 1 MB に）。長期間再起動していないか、切り詰めに失敗 | ハブを再起動。改善しなければ `panel.log` を削除 | 実行中にも定期的に切り詰める。切り詰め失敗をログに残す |
+| H7 | ハブのログが大きい | `panel*.log` の合計が 10 MB 以上（注意のみ） | 起動時と、実行中は 256 KB 書くごとに切り詰める（2 MB 超で 1 MB に）。その切り詰めに失敗している | ハブを再起動。改善しなければ `panel.log` を削除 | 切り詰め失敗をログに残す |
 | H8 | ハブが作らないデータがある | 既知以外（config・user-data・slots.json・update-badges.json・*.log 以外）が 200 MB / 2 GB 以上（名前を表示） | `stateDirectory` が他の用途のフォルダを指しているか、別のツールが同じ場所を使っている | 中身を確認し、ハブには専用の空フォルダを指定 | 起動時に `stateDirectory` の中身を検証して警告する |
 
 ## VS Code（V）・Antigravity IDE（G）のユーザーデータ
@@ -73,7 +73,7 @@ VS Code: V3（3.8 GB）・V10（1.9 GB）／合計 6.0 GB
 - 窓の有無ではなく VS Code / Insiders / VSCodium / Codium のプロセスの有無で判定する。ひとつでも残っている場合、または確認に失敗した場合は見送る。背景プロセスを強制終了しない。
 - 清掃とハブからの VS Code 起動は排他制御する。外部からの起動も清掃中に約 200 ms 間隔で再確認し、検出後は残りを削除しない（外部プロセスの起動そのものとの原子的な排他はできない）。
 - プロファイル・保存領域・bucket などの祖先がジャンクション等の場合は対象外。CacheStorage 内部のリンク先も辿らない。ロック中のファイルは残し、次回の回収へ回す。
-- `User`（設定・workspaceStorage・globalStorage・履歴）、Cookies、IndexedDB、Local/Session Storage、未保存の Backups、Service Worker の登録情報、QuotaManager はこのキャッシュ回収では削除しない。専用プロファイルを無効化した場合の旧 `user-data` 全体の回収（H1）は既存仕様として別に維持し、全 VS Code 停止中に限定した。
+- `User`（設定・workspaceStorage・globalStorage・履歴）、Cookies、IndexedDB、Local/Session Storage、未保存の Backups、Service Worker の登録情報、QuotaManager はこのキャッシュ回収では削除しない。専用プロファイルを無効化した場合の旧 `user-data` 全体の回収（H1）は既存仕様として別に維持し（画面で切り替えて `keepDedicatedUserData=true` の間は残す）、全 VS Code 停止中に限定した。
 - 回収したパスとバイト数、プロセス残存による見送りは `panel.log` に残す。次の Web ビュー利用時にはキャッシュの再生成が発生する。
 - H5 / V10 のしきい値とコードは維持する。CacheStorage を削除しても他の保存データがしきい値以上なら警告は残る。H3 の履歴はこの対応で減らない。
 

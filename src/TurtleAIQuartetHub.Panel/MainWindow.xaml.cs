@@ -819,6 +819,8 @@ public partial class MainWindow : Window
         _statusStore.ResetApplicationPathSettings();
         SettingsConfigPathText.Text = AppConfig.GetUserConfigPath();
         RefreshAiNotifySettingsStatus();
+        VscodeSettingsActionStatusText.Visibility = Visibility.Collapsed;
+        RefreshVscodeSettingsOverview();
         SettingsOverlay.Visibility = Visibility.Visible;
         CloseSettingsDialogButton.Focus();
     }
@@ -848,9 +850,7 @@ public partial class MainWindow : Window
 
     private void ApplyVsCodeNetworkSettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        _statusStore.Message = _statusStore.ApplyVsCodeNetworkSettings();
-        SettingsConfigPathText.Text = AppConfig.GetUserConfigPath();
-        RefreshAuxiliaryUi();
+        ShowVscodeSettingsResult(_statusStore.ApplyVsCodeNetworkSettings());
     }
 
     private void ReloadApplicationDetectionButton_Click(object sender, RoutedEventArgs e)

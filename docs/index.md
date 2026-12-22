@@ -58,10 +58,11 @@ docs/
 |---|---|
 | [antigravity-close-memory-analysis-2026-08-24.md](investigations/antigravity-close-memory-analysis-2026-08-24.md) | 終了操作後にウィンドウが残る問題とメモリ使用を調べ、終了確認の修正を記録した報告。 |
 | [antigravity-cli-detection-analysis-2026-10-03.md](investigations/antigravity-cli-detection-analysis-2026-10-03.md) | Antigravity CLI の検出漏れ、初回判断の訂正、探索先の追加を記録した報告。 |
-| [vscode-proxy-persistence-analysis-2026-10-07.md](investigations/vscode-proxy-persistence-analysis-2026-10-07.md) | 専用プロファイルのプロキシ設定が起動時に戻る原因と、設定保持の修正記録。 |
+| [vscode-proxy-persistence-analysis-2026-10-07.md](investigations/vscode-proxy-persistence-analysis-2026-10-07.md) | 専用プロファイルのプロキシ設定が起動時に戻る原因と、設定保持の修正記録（引き継ぎは 2026-12-22 の資料で更新）。 |
 | [manual-window-focus-analysis-2026-10-12.md](investigations/manual-window-focus-analysis-2026-10-12.md) | IDE の直接最大化・復元と、ハブのフォーカス状態が競合する問題の調査・修正記録。 |
 | [window-layer-buttons-analysis-2026-10-14.md](investigations/window-layer-buttons-analysis-2026-10-14.md) | 最前面・最背面操作で起きるウィンドウの前後関係の競合と、その修正・検証記録。 |
 | [memory-warning-analysis-2026-11-07.md](investigations/memory-warning-analysis-2026-11-07.md) | メモリバーと警告文・アイコン色の不一致を調べ、判定基準を統一した修正記録。 |
+| [vscode-settings-unify-analysis-2026-12-22.md](investigations/vscode-settings-unify-analysis-2026-12-22.md) | 単体の VS Code で変えた設定がパネルへ届かない原因、AI のモデル設定の保存場所、更新を妨げる残留プロセスの調査と修正記録。 |
 
 ## 図・画像 — `assets/`
 

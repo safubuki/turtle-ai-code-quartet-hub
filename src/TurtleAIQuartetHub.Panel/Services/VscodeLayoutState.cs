@@ -127,7 +127,7 @@ public static class VscodeLayoutState
                 return false;
             }
 
-            File.WriteAllText(storagePath, root.ToJsonString(JsonWriteOptions));
+            AtomicFile.WriteAllText(storagePath, root.ToJsonString(JsonWriteOptions));
             DiagnosticLog.Write(
                 $"Applied layout for slot {slot.Name}: sideBar={preference.SideBarWidth}, auxiliaryBar={preference.AuxiliaryBarWidth}, auxiliarySideBar={preference.AuxiliarySideBarWidth}");
             return true;

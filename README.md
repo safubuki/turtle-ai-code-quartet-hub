@@ -103,7 +103,7 @@ Claude Code / Codex / GitHub Copilot / Grok / Antigravity の**公式フック�
 - **容量解析・ディスク整理・VS Code 復旧**:
   - **容量解析（虫眼鏡ボタン）**: Hub データ・VS Code・Antigravity IDE の容量肥大原因を読み取り専用で診断し、診断コード（`H1`・`V3` 等）で表示します（詳細は [容量の解析と診断コード](docs/guides/data-folder-diagnostics.md)）。
   - **ディスク整理**: 不要キャッシュ等の削除候補を **安全／注意／保持** の 3 段階ラベル付きでスキャンし、確認のうえ整理できます。
-  - **VS Code の終了・復旧**: ウィンドウを閉じたのに裏で残ったプロセスや応答不能な VS Code（通常版 / Insiders）を一覧で確認し、安全に終了・復旧できます（管理者起動のプロセスがある場合のみ、その対象に限って管理者確認を行います）。
+  - **VS Code の終了・復旧**: VS Code（通常版 / Insiders）のプロセスを「裏に残っているもの」と「使用中」に分けて表示します。更新に失敗するときは **残っているものだけ終了** を選ぶと、開いている窓に触れずに片付けられます。応答しないときは **すべて強制終了** も選べます。残っていることに気付いたらハブが一度だけ知らせますが、自動では終了しません（管理者起動のプロセスがある場合のみ、その対象に限って管理者確認を行います）。
 
 ---
 
@@ -304,6 +304,19 @@ grok --always-approve
 
 ![VS Code の設定フォルダ：標準（共有）とスロット専用の違い](docs/assets/readme-profile-folders.svg)
 
+### VS Code の設定はどれが使われるか
+
+歯車設定の **「VS Code の設定」** で、使い方の切り替えと、いま各パネルで効いている設定の確認ができます。
+
+| 選び方 | 設定・拡張機能の状態・サインイン | AI のモデル／エフォート |
+|---|---|---|
+| **いつもの VS Code と同じ**（既定・おすすめ） | 単体で開いた VS Code と全パネルで共通。どこで変えても、あとから開く窓に引き継がれる | 全パネル共通 |
+| **パネルごとに分ける** | パネルごとに別。いつもの VS Code で変えた設定項目は、次にそのパネルを開くときに引き継ぐ（パネル側で変えた項目は残す） | Copilot はパネルごと。Claude（`~\.claude`）と Codex（`~\.codex`）は全パネル共通 |
+
+- どちらでも、開いたフォルダに `.vscode/settings.json` があれば VS Code の通常の仕組みどおりそちらが優先されます。SSH などのリモートでは、接続先の設定と接続先のホームフォルダにある AI の設定が使われます。
+- 切り替えは、パネルの VS Code をすべて閉じてから行います。「パネルごとに分ける」から戻しても、以前のパネル専用データは残ります。不要なら「片付ける」で消せます。
+- 「パネルごとに分ける」で違いが出たときは、**いつもの設定に揃える** で一括してそろえられます（元の内容は `.quartet-bak` に残します）。
+
 ### 設定ファイルの配置と読み込み順
 
 ユーザー設定は `%LOCALAPPDATA%` 側に置くのがおすすめです（歯車設定から保存すると自動でここへ書き込まれます）。
@@ -329,12 +342,15 @@ Copy-Item .\config\turtle-ai-quartet-hub.example.json (Join-Path $configDir 'tur
 | `statusRefreshIntervalMilliseconds` | `1000` | 管理中ウィンドウ状態とワークスペース表示の更新間隔（ミリ秒） |
 | `checkPullRequestUpdates` | `true` | `gh api notifications` で PR 未読通知を確認するか（`false` で `gh` 非実行） |
 | `microGhostOpacityEnabled` / `microGhostOpacityPercent` | `true` / `30` | 極小ダイヤルの非ホバー透過と濃度（`10`〜`90` の 10% 刻み） |
-| `useDedicatedUserDataDirs` / `inheritMainUserState` | `false` / `false` | 上図の比較参照。専用時は初回のみ Roaming の `settings.json` へリンクし、以後ハブから Roaming は書き換えない |
-| `manageVsCodeUserSettings` / `vsCodeUseHttpProxy` / `vsCodeHttpProxy` / `vsCodeHttpNoProxy` | `false` 等 | 歯車設定の「VS Code 共通ユーザー設定」。プロキシをプロセス環境変数で渡し、標準 Roaming 設定は変更しない |
+| `useDedicatedUserDataDirs` / `inheritMainUserState` | `false` / `false` | 上図の比較参照。歯車設定の「VS Code の設定」で切り替え可能。専用時は、いつもの VS Code で変わった項目だけを起動時に引き継ぐ。いつもの `settings.json` はハブから書き換えない |
+| `keepDedicatedUserData` | `false` | 専用から共有へ画面で切り替えたとき、以前の `user-data` を自動削除しないための印（「片付ける」で解除） |
+| `manageVsCodeUserSettings` / `vsCodeUseHttpProxy` / `vsCodeHttpProxy` / `vsCodeHttpNoProxy` | `false` 等 | 歯車設定の「プロキシをハブから指定する」。プロキシをプロセス環境変数で渡し、標準 Roaming 設定は変更しない |
 | `defaultWorkspaceApplicationId` / `applications` / `slots[].applicationId` | `"vscode"` | 既定アプリ・各アプリの検出定義・スロットごとの起動対象 |
 
 - **アプリの自動検出**: `applications[].command` が未指定でも、PATH・App Paths・スタートメニュー・WindowsApps・npm / pnpm / Volta の shim・`%LOCALAPPDATA%\agy\bin`・`~\.gemini\bin`・`~\.local\bin` から自動探索します（旧設定の `gemini` ID は自動で `antigravity-cli` へ移行）。
 - **キャッシュの自動回収**: ハブ起動時、VS Code がすべて終了している場合のみ `CacheStorage` をバックグラウンド回収します（設定・サインイン情報・チャット履歴は保持。プロセス残存時は見送り）。
+- **環境変数の更新**: ハブを起動したままでも、VS Code や CLI を開く直前に Windows の最新の環境変数（PATH など）を読み直します。
+- **設定が壊れていたとき**: 読めない設定ファイルは `.broken-日時` として残し、既定値で起動して画面で知らせます。
 - **実行時データ保存先**: `%LOCALAPPDATA%\TurtleAIQuartetHub\`
 
 ---

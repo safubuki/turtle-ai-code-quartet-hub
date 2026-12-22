@@ -28,10 +28,20 @@ public static class VscodeWorkspaceState
         " - Antigravity",
     ];
 
+    // 同じ workspaceStorage を複数スロットが同時に走査しないための、フォルダ別の鍵。
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> ScanGates =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    // ByDirectory は読み終えた workspace.json の結果。workspace.json はフォルダ作成時に一度書かれるだけなので、
+    // 2 回目以降の走査では新しく増えたフォルダだけを読む。
     private sealed record CachedScan(
         DateTime ScannedAtUtc,
         DateTime RootWriteTimeUtc,
-        IReadOnlyList<WorkspacePathCandidate> Candidates);
+        IReadOnlyList<WorkspacePathCandidate> Candidates,
+        IReadOnlyDictionary<string, WorkspacePathCandidate> ByDirectory);
+
+    // 走査で実際に読んだ workspace.json の数（回帰テスト用）。
+    internal static int WorkspaceJsonReadCount;
 
     public static string? TryReadCurrentWorkspacePath(WindowSlot slot, AppConfig config)
     {
@@ -118,9 +128,7 @@ public static class VscodeWorkspaceState
             candidates.AddRange(GetCandidatesForDirectory(workspaceStorageDirectory));
         }
 
-        return candidates
-            .OrderByDescending(candidate => candidate.LastActivityTimeUtc)
-            .ToList();
+        return candidates;
     }
 
     private static IReadOnlyList<WorkspacePathCandidate> GetCandidatesForDirectory(string workspaceStorageDirectory)
@@ -130,6 +138,14 @@ public static class VscodeWorkspaceState
             return [];
         }
 
+        lock (ScanGates.GetOrAdd(workspaceStorageDirectory, _ => new object()))
+        {
+            return ScanDirectory(workspaceStorageDirectory);
+        }
+    }
+
+    private static IReadOnlyList<WorkspacePathCandidate> ScanDirectory(string workspaceStorageDirectory)
+    {
         var now = DateTime.UtcNow;
         var rootWriteTimeUtc = Directory.GetLastWriteTimeUtc(workspaceStorageDirectory);
         if (ScanCache.TryGetValue(workspaceStorageDirectory, out var cached)
@@ -139,7 +155,9 @@ public static class VscodeWorkspaceState
             return cached.Candidates;
         }
 
+        var known = cached?.ByDirectory;
         var candidates = new List<WorkspacePathCandidate>();
+        var byDirectory = new Dictionary<string, WorkspacePathCandidate>(StringComparer.OrdinalIgnoreCase);
         try
         {
             // VS Code / Antigravity とも workspace.json は workspaceStorage/<hash>/ 直下の
@@ -147,20 +165,27 @@ public static class VscodeWorkspaceState
             // 無駄なので、サブフォルダ直下だけを見る。
             foreach (var directory in Directory.EnumerateDirectories(workspaceStorageDirectory))
             {
+                if (known is not null && known.TryGetValue(directory, out var knownCandidate))
+                {
+                    candidates.Add(knownCandidate);
+                    byDirectory[directory] = knownCandidate;
+                    continue;
+                }
+
                 var workspaceJsonPath = Path.Combine(directory, "workspace.json");
                 if (!File.Exists(workspaceJsonPath))
                 {
                     continue;
                 }
 
+                Interlocked.Increment(ref WorkspaceJsonReadCount);
                 var workspacePath = TryReadWorkspaceJson(workspaceJsonPath);
                 if (!string.IsNullOrWhiteSpace(workspacePath))
                 {
-                    candidates.Add(new WorkspacePathCandidate(
-                        workspacePath,
-                        directory,
-                        workspaceJsonPath,
-                        GetWorkspaceActivityTimeUtc(directory, workspaceJsonPath)));
+                    // 最終利用時刻は、同点の候補を選ぶときと最後のワークスペースを探すときにだけ読み直す。
+                    var candidate = new WorkspacePathCandidate(workspacePath, directory, workspaceJsonPath, default);
+                    candidates.Add(candidate);
+                    byDirectory[directory] = candidate;
                 }
             }
         }
@@ -169,7 +194,7 @@ public static class VscodeWorkspaceState
             DiagnosticLog.Write(ex);
         }
 
-        ScanCache[workspaceStorageDirectory] = new CachedScan(now, rootWriteTimeUtc, candidates);
+        ScanCache[workspaceStorageDirectory] = new CachedScan(now, rootWriteTimeUtc, candidates, byDirectory);
         return candidates;
     }
 

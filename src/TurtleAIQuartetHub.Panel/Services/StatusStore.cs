@@ -71,7 +71,7 @@ public sealed class StatusStore : INotifyPropertyChanged
         }
 
         SelectWorkspaceApplication(config.DefaultWorkspaceApplicationId);
-        _message = $"設定を読み込みました: {config.ConfigSource}";
+        _message = config.LoadWarning ?? $"設定を読み込みました: {config.ConfigSource}";
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -297,16 +297,95 @@ public sealed class StatusStore : INotifyPropertyChanged
         var result = VscodeUserSettings.ApplyNetworkSettings(Config, settings);
         if (result.Errors.Count > 0)
         {
-            return $"一部のハブ管理 settings.json へ書けませんでした: {string.Join(" / ", result.Errors)}";
+            return $"一部のパネル専用 settings.json へ書けませんでした: {string.Join(" / ", result.Errors)}";
         }
 
         var mode = settings.UseHttpProxy ? "プロキシ環境" : "オープンネットワーク";
-        if (result.ProfilesWritten > 0)
+        return result.ProfilesWritten > 0
+            ? $"{mode} を {result.ProfilesWritten} 個のパネル専用設定へ保存しました。開いている窓は開き直すと反映されます。"
+            : $"{mode} を保存しました。次にハブから VS Code を開いたときから使います。いつもの settings.json は変えていません。";
+    }
+
+    /// <summary>プロキシをハブから指定するのをやめ、いつもの VS Code と同じ扱いへ戻す。</summary>
+    public string StopManagingVsCodeNetworkSettings()
+    {
+        Config.ManageVsCodeUserSettings = false;
+        Config.SaveToUserConfig();
+        ResetVsCodeNetworkSettings();
+        return Config.UseDedicatedUserDataDirs
+            ? "プロキシのハブからの指定をやめました。パネル専用設定に書いた値は残っています。「いつもの設定に揃える」で戻せます。"
+            : "プロキシのハブからの指定をやめました。次に開いたときから、いつもの VS Code と同じ設定を使います。";
+    }
+
+    /// <summary>
+    /// VS Code の設定を「いつもの VS Code と共有」と「パネルごとに専用」で切り替える。
+    /// 開いている窓は起動時の user-data を使い続けるため、管理中の窓が残っている間は切り替えない。
+    /// </summary>
+    public bool TrySetDedicatedVsCodeUserData(bool useDedicated, out string message)
+    {
+        if (Config.UseDedicatedUserDataDirs == useDedicated)
         {
-            return $"ハブ設定と {result.ProfilesWritten} 件の専用プロファイルへ {mode} を保存しました。標準の VS Code settings.json は変更していません。既に開いている窓では、必要なら再起動してください。";
+            message = string.Empty;
+            return false;
         }
 
-        return $"ハブ設定へ {mode} を保存しました。次回の VS Code 起動時にプロセス環境変数として渡します。標準の VS Code settings.json は変更していません。";
+        if (Slots.Any(slot => slot.IsVsCodeApplication && slot.WindowHandle != IntPtr.Zero))
+        {
+            message = "パネルの VS Code をすべて閉じてから切り替えてください。開いている窓は、開いたときの設定を使い続けるためです。";
+            return false;
+        }
+
+        Config.UseDedicatedUserDataDirs = useDedicated;
+        Config.KeepDedicatedUserData = !useDedicated && Directory.Exists(DedicatedUserDataRoot);
+        Config.SaveToUserConfig();
+        ResetVsCodeNetworkSettings();
+        message = useDedicated
+            ? "パネルごとの専用設定に切り替えました。サインインや AI のモデル選択は、パネルごとに必要になります。"
+            : "いつもの VS Code と同じ設定に切り替えました。次に開いたときから、設定・拡張機能の状態・サインイン・AI のモデル選択が全パネル共通になります。";
+        return true;
+    }
+
+    public string DedicatedUserDataRoot => Path.Combine(Config.StateDirectory, "user-data");
+
+    /// <summary>共有へ切り替えたあとも残している、以前のパネル専用データがあるか。</summary>
+    public bool HasKeptDedicatedUserData =>
+        !Config.UseDedicatedUserDataDirs && Config.KeepDedicatedUserData && Directory.Exists(DedicatedUserDataRoot);
+
+    public string DiscardKeptDedicatedUserData()
+    {
+        Config.KeepDedicatedUserData = false;
+        Config.SaveToUserConfig();
+        return "以前のパネル専用データは、VS Code をすべて閉じた状態で次にハブを起動したときに片付けます。";
+    }
+
+    /// <summary>全パネルの専用設定を、いつもの VS Code と同じ内容へ揃える。</summary>
+    public string AlignDedicatedVsCodeSettings()
+    {
+        var standard = SlotUserDataPaths.GetInstalledUserDataDirectory(Config);
+        var changed = 0;
+        var errors = new List<string>();
+        foreach (var slot in Config.Slots)
+        {
+            try
+            {
+                var directory = SlotUserDataPaths.GetUserDataDirectory(slot.Name, Config);
+                if (Directory.Exists(directory))
+                {
+                    changed += VscodeSettingsSync.AlignToStandard(directory, standard, Config);
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Write(ex);
+                errors.Add($"{slot.Name}: {ex.Message}");
+            }
+        }
+
+        return errors.Count > 0
+            ? $"一部のパネルを揃えられませんでした（{string.Join(" / ", errors)}）。"
+            : changed > 0
+                ? $"いつもの設定に揃えました（{changed} ファイル）。元の内容は同じ場所の .quartet-bak に残しています。"
+                : "すでにいつもの設定と同じです。";
     }
 
     public void SaveApplicationPathSettings()
@@ -1763,6 +1842,8 @@ public sealed class StatusStore : INotifyPropertyChanged
         catch (Exception ex)
         {
             DiagnosticLog.Write(ex);
+            // このあとの自動保存で空の状態に上書きされるので、復旧できるよう元の内容を残す。
+            AtomicFile.TryPreserveBroken(statePath);
         }
         finally
         {
@@ -1830,7 +1911,7 @@ public sealed class StatusStore : INotifyPropertyChanged
                     .ToList()
             };
 
-            File.WriteAllText(GetStatePath(), JsonSerializer.Serialize(document, JsonOptions));
+            AtomicFile.WriteAllText(GetStatePath(), JsonSerializer.Serialize(document, JsonOptions));
         }
         catch (Exception ex)
         {

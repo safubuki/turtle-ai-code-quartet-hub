@@ -1,13 +1,29 @@
 using TurtleAIQuartetHub.Panel.Services;
 
+// 利用者の panel.log へテストの記録（模擬の例外など）を書かない。
+var testLogPath = Path.Combine(Path.GetTempPath(), $"TurtleHub_Tests_{Environment.ProcessId}.log");
+DiagnosticLog.RedirectForTests(testLogPath);
+AppDomain.CurrentDomain.ProcessExit += (_, _) => File.Delete(testLogPath);
+
 // フォアグラウンドロックの検証で、テスト自身を「最後の入力を注入した別プロセス」として起動する補助モード。
 if (args.Length == 1 && args[0] == ForegroundActivationTests.NoOpInputHelperArgument)
 {
     return ForegroundActivationTests.InjectNoOpInputAsHelperProcess();
 }
 
+// 時間のかかる全件実行を 3 つに分けて同時に走らせるための指定（省略時は全件）。
+// core: 画面を出さないロジック / ai: AI の作業通知 / ui: ウィンドウや前面制御を伴うもの（互いに干渉するため 1 プロセスで順に実行する）。
+var group = args.FirstOrDefault(arg => arg.StartsWith("--group=", StringComparison.Ordinal))?["--group=".Length..];
+if (group is not (null or "core" or "ai" or "ui"))
+{
+    Console.Error.WriteLine($"不明なグループです: {group}（core・ai・ui のいずれか）");
+    return 2;
+}
+
 var failures = new List<string>();
 
+if (group is null or "core")
+{
 await VerifyAsync(
     "既に閉じている HWND は成功し、close を送らない",
     initiallyLive: false,
@@ -50,6 +66,7 @@ await VerifyAsync(
 
 VscodeWorkspaceStateTests.Run(failures);
 VscodeUserSettingsTests.Run(failures);
+VscodeSettingsUnifyTests.Run(failures);
 AppConfigTests.Run(failures);
 WindowSlotCompactIdeToggleTests.Run(failures);
 PanelOrderTests.Run(failures);
@@ -65,9 +82,17 @@ DiskCleanupTests.Run(failures);
 MemoryWarningTests.Run(failures);
 TitleBarIndicatorTests.Run(failures);
 DataFolderDiagnosticsTests.Run(failures);
+}
+
+if (group is null or "ai")
+{
 await AiActivityTests.RunAsync(failures);
 AiHookLocationTests.Run(failures);
 await AiNotifyDiagnosticsTests.RunAsync(failures);
+}
+
+if (group is null or "ui")
+{
 AiOrbitGlowTests.Run(failures);
 AiDoneFireflyTests.Run(failures);
 await PublishStopPanelTests.RunAsync(failures);
@@ -79,6 +104,7 @@ ToolTipLayoutTests.Run(failures);
 await FocusSwitchBackgroundRestoreTests.RunAsync(failures);
 await ForegroundActivationTests.RunAsync(failures);
 await ManualMinimizeFocusSwitchTests.RunAsync(failures);
+}
 
 if (failures.Count > 0)
 {

@@ -3,7 +3,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using TurtleAIQuartetHub.Panel.Models;
 
 namespace TurtleAIQuartetHub.Panel.Services;
@@ -289,7 +288,7 @@ public static class VscodeUserSettings
             return;
         }
 
-        File.WriteAllText(targetSettingsPath, text);
+        AtomicFile.WriteAllText(targetSettingsPath, text);
     }
 
     public static bool TryReadNetworkSettings(AppConfig config, out NetworkSettings settings)
@@ -402,7 +401,7 @@ public static class VscodeUserSettings
             return false;
         }
 
-        File.WriteAllText(settingsPath, text);
+        AtomicFile.WriteAllText(settingsPath, text);
         return true;
     }
 
@@ -438,6 +437,12 @@ public static class VscodeUserSettings
         File.WriteAllText(targetSettingsPath, "{\n}\n");
     }
 
+    internal static string WithNetworkSettings(string text, NetworkSettings settings)
+    {
+        ApplyNetworkSettingsToJsonc(ref text, settings);
+        return text;
+    }
+
     private static void ApplyNetworkSettingsToJsonc(ref string text, NetworkSettings settings)
     {
         if (settings.UseHttpProxy)
@@ -459,59 +464,9 @@ public static class VscodeUserSettings
         SetJsoncStringValue(ref text, RemoteSshHttpsProxyKey, string.Empty);
     }
 
-    private static bool SetJsoncStringValue(ref string text, string key, string value)
+    private static void SetJsoncStringValue(ref string text, string key, string value)
     {
-        return SetJsoncLiteral(ref text, key, JsonSerializer.Serialize(value));
-    }
-
-    private static bool SetJsoncLiteral(ref string text, string key, string literal)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            text = "{\n  " + QuoteJsoncKey(key) + ": " + literal + "\n}\n";
-            return true;
-        }
-
-        var pattern = new Regex(
-            @"^(?<prefix>[ \t]*""" + Regex.Escape(key) + @"""[ \t]*:[ \t]*)(?<value>""(?:\\.|[^""])*""|true|false|null|-?\d+(?:\.\d+)?)",
-            RegexOptions.Multiline);
-        var match = pattern.Match(text);
-        if (match.Success)
-        {
-            if (string.Equals(match.Groups["value"].Value, literal, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            text = pattern.Replace(text, current => current.Groups["prefix"].Value + literal, 1);
-            return true;
-        }
-
-        return InsertJsoncProperty(ref text, QuoteJsoncKey(key) + ": " + literal);
-    }
-
-    private static bool InsertJsoncProperty(ref string text, string property)
-    {
-        var close = text.LastIndexOf('}');
-        if (close < 0)
-        {
-            text = "{\n  " + property + "\n}\n";
-            return true;
-        }
-
-        var before = text[..close];
-        var trimmed = before.TrimEnd();
-        var needsComma = trimmed.Length > 0
-            && trimmed[^1] != '{'
-            && trimmed[^1] != ',';
-        var insertion = (needsComma ? "," : string.Empty) + "\n  " + property + "\n";
-        text = before + insertion + text[close..];
-        return true;
-    }
-
-    private static string QuoteJsoncKey(string key)
-    {
-        return "\"" + key + "\"";
+        text = JsoncObject.Set(text, key, JsonSerializer.Serialize(value));
     }
 
     private static bool AreSameFile(string pathA, string pathB)

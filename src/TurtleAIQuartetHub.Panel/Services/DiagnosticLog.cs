@@ -26,7 +26,7 @@ public static class DiagnosticLog
     // 日付（年月日）の固定長を共有する。"[2026-06-23T..." の "[" を除いた "2026-06-23" が日付部分。
     private const int DatePrefixLength = 10; // "yyyy-MM-dd"
 
-    private static readonly string LogPath = Path.Combine(
+    private static string LogPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "TurtleAIQuartetHub",
         "panel.log");
@@ -40,10 +40,17 @@ public static class DiagnosticLog
     private const long MaxLogBytes = 2 * 1024 * 1024;
     private const long TrimTargetBytes = 1 * 1024 * 1024;
 
+    // 起動したままの期間が長いと起動時の切り詰めだけでは追い付かないため、この量を書くごとに大きさを確かめる。
+    private const long TrimCheckIntervalBytes = 256 * 1024;
+    private static long _bytesSinceTrimCheck;
+
+    // テストの記録が利用者の実ログに混ざると、実機の不具合調査で本物の異常と区別できなくなる。
+    internal static void RedirectForTests(string path) => LogPath = path;
+
     // 設定画面の「ログを表示」「ファイルを開く」から参照するための公開パス。
     public static string FilePath => LogPath;
 
-    // 起動時に一度だけ呼ぶ。上限超過時、末尾 TrimTargetBytes ぶんを行境界で残して書き戻す。
+    // 起動時と、一定量を書くごとに呼ぶ。上限超過時、末尾 TrimTargetBytes ぶんを行境界で残して書き戻す。
     // 失敗してもログ機能自体は生かす（次回起動で再試行される）。
     public static void TrimIfOversized()
     {
@@ -92,9 +99,14 @@ public static class DiagnosticLog
             // 日付プレフィックスの位置は従来どおり先頭に保ち、ReadTodayLines の抽出ロジックを壊さない。
             lock (WriteGate)
             {
-                File.AppendAllText(
-                    LogPath,
-                    $"[{DateTimeOffset.Now:O}] [{LevelTag(level)}] {message}{Environment.NewLine}");
+                var line = $"[{DateTimeOffset.Now:O}] [{LevelTag(level)}] {message}{Environment.NewLine}";
+                File.AppendAllText(LogPath, line);
+                _bytesSinceTrimCheck += Encoding.UTF8.GetByteCount(line);
+                if (_bytesSinceTrimCheck >= TrimCheckIntervalBytes)
+                {
+                    _bytesSinceTrimCheck = 0;
+                    TrimIfOversized();
+                }
             }
         }
         catch
