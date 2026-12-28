@@ -295,6 +295,22 @@ CLICKABLE_HINT_RE = re.compile(
 
 FIXED_PX_FONT_RE = re.compile(r"font-size\s*:\s*(\d+(?:\.\d+)?)px", re.IGNORECASE)
 
+# Disabled controls must not retain active/selected visual indicators simultaneously.
+DISABLED_ATTR_RE = re.compile(
+    r"(?:\bdisabled\b(?:\s*=\s*(?:[\"'](?:true|disabled|)[\"']|\{true\}))?"
+    r"|\baria-disabled\s*=\s*[\"']true[\"']"
+    r"|\bdata-disabled\s*=\s*[\"']true[\"'])",
+    re.IGNORECASE,
+)
+ACTIVE_STATE_RE = re.compile(
+    r"(?:\baria-pressed\s*=\s*[\"']true[\"']"
+    r"|\baria-selected\s*=\s*[\"']true[\"']"
+    r"|\bdata-active\s*=\s*[\"']true[\"']"
+    r"|\bclass(?:Name)?\s*=\s*[\"'][^\"']*\b(?:is-active|is-selected)\b[^\"']*[\"'])",
+    re.IGNORECASE,
+)
+INTERACTIVE_TAG_RE = re.compile(r"<(?:button|input|select|textarea|a)\b[^>]*>", re.IGNORECASE | re.DOTALL)
+
 # --- Spacing rhythm / readability -----------------------------------------
 # A heading must sit closer to the content it introduces than to the block
 # above it (Gestalt proximity). Below this top margin we assume the heading is
@@ -756,6 +772,25 @@ def check_fixed_font(text: str, name: str, findings: list[Finding]) -> None:
                 )
 
 
+def check_disabled_active_conflict(text: str, name: str, findings: list[Finding]) -> None:
+    """Flag disabled interactive controls that still carry an active/selected indicator."""
+
+    for match in INTERACTIVE_TAG_RE.finditer(text):
+        tag = match.group(0)
+        if DISABLED_ATTR_RE.search(tag) and ACTIVE_STATE_RE.search(tag):
+            line = text[: match.start()].count("\n") + 1
+            findings.append(
+                Finding(
+                    "warning",
+                    "disabled-state",
+                    name,
+                    line,
+                    "Disabled control still carries an active/selected state (e.g. aria-pressed='true' or is-active)",
+                    "Clear active borders/states uniformly when disabling a control row (keep only if intentionally showing a locked historical choice)",
+                )
+            )
+
+
 def scan_file(path: Path, root: Path, ctx: ScanContext, findings: list[Finding]) -> None:
     """Run every per-file check and accumulate whole-tree signals."""
 
@@ -809,6 +844,8 @@ def scan_file(path: Path, root: Path, ctx: ScanContext, findings: list[Finding])
     check_focus(text, name, findings)
     check_touch_targets(text, name, findings)
     check_layout_animation(text, name, findings)
+    if suffix in {".html", ".htm", ".vue", ".svelte", ".astro", ".jsx", ".tsx"}:
+        check_disabled_active_conflict(text, name, findings)
 
 
 def check_project_level(ctx: ScanContext, findings: list[Finding]) -> None:

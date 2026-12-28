@@ -120,17 +120,21 @@ UI を作るときは、この表の値だけを使う。値の実体は [assets
 | タッチ端末 | 44px 以上（`base.css` が `pointer: coarse` で自動で広げる）。最低でも 24px（WCAG 2.5.8） |
 | アイコン | 16 / 20 / 24px、線幅 1.75、`currentColor` |
 
-## 8. 動き
+## 8. 動きと心地よい計器表現
 
 | 用途 | 時間 | イージング |
 |---|---|---|
 | hover・押下 | 120ms（`--dur-1`） | `--ease-out` |
-| 開閉・切り替え | 200ms（`--dur-2`） | `--ease-out` |
-| 画面内の大きな移動 | 320ms（`--dur-3`） | `--ease-in-out` |
+| 開閉・切り替え・無効化行の減光 | 200ms（`--dur-2`） | `--ease-out` |
+| 画面内の大きな移動・モード変形 | 320ms（`--dur-3`） | `--ease-in-out` |
+| 静かな浮上・編集画面への遷移 | 420ms（`--dur-enter`） | `--ease-silk`（`SineEase` 相当） |
+| カウントダウン円弧・計器針のスイープ | 920ms（`--dur-sweep`） | `--ease-silk` / `--ease-out` |
+| 1 点へ吸い込まれる退場（最小化など） | 320ms（`--dur-3`） | `--ease-suction` |
 
-- 動かすのは `transform` と `opacity` だけ（`width` / `height` / `top` / `left` はレイアウト計算が走ってカクつく）
-- `prefers-reduced-motion: reduce` では動きを止める（`base.css` に入っている）
+- 動かすのは `transform` と `opacity`（および SVG `stroke-dashoffset`）だけ（`width` / `height` / `top` / `left` はレイアウト計算が走ってカクつく）
+- `prefers-reduced-motion: reduce`（WPF は `SystemParameters.ClientAreaAnimation`）では動きを止める（`base.css` に入っている）
 - `transition: all` は使わない。動かすプロパティを列挙する
+- カウントダウンや段階表示はパッパと瞬間切替せず、出現→静止→退場と進行リングで連続させる。計器表現（ペースメーターなど）やフェイルセーフの詳細は [motion-and-tactile-craft.md](motion-and-tactile-craft.md) を参照
 
 ## 9. 状態
 
@@ -138,7 +142,7 @@ UI を作るときは、この表の値だけを使う。値の実体は [assets
 
 | 状態 | やり方 |
 |---|---|
-| hover / focus / active / disabled | `base.css` の各部品に定義済み。フォーカスは `:focus-visible` のリング（消さない） |
+| hover / focus / active / disabled | `base.css` の各部品に定義済み。フォーカスは `:focus-visible` のリング（消さない）。**行ごと無効化するとき（`.control-row[data-disabled="true"]`）は直前の選択状態に関係なく選択枠を外し、項目名ラベルも一緒にグレーアウトする** |
 | 読み込み中 | 実際のレイアウトと同じ形のスケルトン（目的は表示後のレイアウトのずれ防止と内容の予告。体感速度が上がるかは研究で割れている）。ボタンは幅を変えず「保存中…」 |
 | 空（0 件） | アイコン + 何がないか + 次の行動のボタン（`.empty`） |
 | エラー | 欄の直下に、何が問題で、どう直すか（`.error-text`）。画面全体の失敗は `.alert--danger` |

@@ -502,6 +502,114 @@ code, kbd, pre { font-family: var(--font-mono); font-size: 0.9em; }
   box-shadow: var(--shadow-lg);
 }
 
+/* ---- Tactile craft: unified disabled row, pace gauge, countdown ----- */
+.control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.control-row__label {
+  font-size: var(--text-sm);
+  color: var(--text);
+  transition: color var(--dur-2) var(--ease-out);
+}
+/* 無効化行: 直前の選択状態に関係なく、ラベルと子ボタンの強調枠を一括で消してグレーアウト */
+.control-row[data-disabled="true"],
+.control-row[aria-disabled="true"] {
+  opacity: 0.42;
+}
+.control-row[data-disabled="true"] .control-row__label,
+.control-row[aria-disabled="true"] .control-row__label {
+  color: var(--text-faint);
+}
+.control-row[data-disabled="true"] button,
+.control-row[aria-disabled="true"] button {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text-faint);
+  box-shadow: none;
+  pointer-events: none;
+}
+
+/* 計器盤ペースメーター（車のインパネ風: 半円 3 ゾーン + 白▼目安 + 中央数値） */
+.pace-gauge {
+  position: relative;
+  display: inline-grid;
+  place-items: end center;
+  width: 11.5rem;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.pace-gauge__svg { width: 100%; height: auto; display: block; overflow: visible; }
+.pace-gauge__track { fill: none; stroke-width: 6; stroke-linecap: round; opacity: 0.26; }
+.pace-gauge__lit { fill: none; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset var(--dur-sweep) var(--ease-out); }
+.pace-gauge__readout {
+  position: absolute;
+  bottom: var(--space-2);
+  display: grid;
+  justify-items: center;
+  line-height: 1.15;
+}
+.pace-gauge__value {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.pace-gauge__caption {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-wide);
+}
+
+/* 滑らかカウントダウン / 進行メダリオン（円周スイープ + 波紋パルス + 柔らか出入り） */
+.countdown-medallion {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 8rem;
+  height: 8rem;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+.countdown-medallion__ring {
+  position: absolute;
+  inset: 0.375rem;
+  transform: rotate(-90deg);
+}
+.countdown-medallion__arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 283;
+  stroke-dashoffset: 0;
+  animation: countdown-sweep var(--dur-sweep) var(--ease-silk) infinite;
+}
+.countdown-medallion__digit {
+  font-size: var(--text-4xl);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--accent-text);
+  animation: countdown-beat var(--dur-sweep) var(--ease-out) infinite;
+}
+@keyframes countdown-sweep {
+  from { stroke-dashoffset: 0; }
+  to   { stroke-dashoffset: 283; }
+}
+@keyframes countdown-beat {
+  0%   { opacity: 0; transform: translateY(-6px) scale(1.22); }
+  25%  { opacity: 1; transform: translateY(0) scale(1); }
+  78%  { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(4px) scale(0.86); }
+}
+
 /* ---- Accessibility helpers ------------------------------------------ */
 .visually-hidden {
   position: absolute !important;

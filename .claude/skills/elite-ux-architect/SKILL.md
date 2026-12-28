@@ -11,9 +11,17 @@ description: UI を作る・直すときに、assets/ のデザイントーク�
 
 > 🎨 **Elite UX Architect を読み込みました** — お手本を写して組み、スクリーンショットで確かめながら仕上げます。
 
+## 3 層の役割分担（AI の判断 vs 決定論スクリプト）
+
+| 層 | 担当 | 担う処理 |
+|---|---|---|
+| **層 3：判断・美学・レビュー（AI）** | `SKILL.md` / `references/` | 画面の型選び、文言、余白のメリハリ、心地よいモーション・遊び心ある計器表現の適用判断（[references/motion-and-tactile-craft.md](references/motion-and-tactile-craft.md)）、スクリーンショット目視レビュー、警告の解釈 |
+| **層 2：可変境界（お手本・トークン・引数）** | `assets/` / CLI 引数 | 色・動きのデザイントークン（`tokens.css`）、部品 CSS（`base.css`）、8 画面のお手本（`assets/exemplars/`）、`--theme` / `--viewports` / `--accent` / `--fail-on` / `--dry-run` |
+| **層 1：決定論コア（スクリプト）** | `scripts/ux_audit.py` / `scripts/capture.mjs` | WCAG 2.2 / APCA コントラスト計算、フォーカス・`prefers-reduced-motion`・レイアウトアニメ・無効化コントロールの選択枠矛盾（`disabled-state`）の機械検出、実ブラウザ撮影とドライラン確認 |
+
 ## 考え方
 
-指示が無いと LLM は学習データで多数派の無難な見た目（定番フォント、紫のグラデーション、飾りのアイコン、中身のない大見出し）に寄る。「美しく」と指示しても変わらないので、このスキルは具体的な見本と値で上書きする（根拠と確度は [references/evidence-ledger.md](references/evidence-ledger.md) G〜J 章）。お手本は検証済みの正解ではなく、規範・研究・実務の慣習から組んだ出発点。3 つの道具で品質を出す。
+指示が無いと LLM は学習データで多数派の無難な見た目（定番フォント、紫のグラデーション、飾りのアイコン、中身のない大見出し）に寄る。「美しく」と指示しても変わらないので、このスキルは具体的な見本と値、そして**使っていて心地よい動き・リアルな計器表現・状態の統一感**の原則で上書きする（根拠と確度は [references/evidence-ledger.md](references/evidence-ledger.md) G〜J 章）。お手本は検証済みの正解ではなく、規範・研究・実務の慣習から組んだ出発点。3 つの道具で品質を出す。
 
 | 道具 | 中身 | 使い方 |
 |---|---|---|
@@ -53,13 +61,19 @@ description: UI を作る・直すときに、assets/ のデザイントーク�
 
 お手本の構成（セクションの順番、グリッド、余白、部品）をそのまま写し、文言とデータを実際のものに差し替える。値は [references/design-rules.md](references/design-rules.md) にあるものだけを使う。迷う判断（ボタンの置き場所、表かカードか、ダイアログかトーストか）は pattern-catalog.md の判断表で決める。
 
-### Step 4: 状態を作る
+### Step 4: 状態と心地よい手触りを作る
 
-データがある画面と同じだけ、空（0 件）・読み込み中・エラー・長いデータの見た目を作る（components.html に全部ある）。
+データがある画面と同じだけ、空（0 件）・読み込み中・エラー・長いデータ・無効化行の見た目を作る（`components.html` に全部ある）。あわせて [references/motion-and-tactile-craft.md](references/motion-and-tactile-craft.md) に従い、次を仕上げる：
+
+- **無効化時の統一感**: 行や設定を無効化するときは直前の選択状態に関係なくすべての強調枠を外し、項目名ごと一括グレーアウトする
+- **滑らかな動きとステージング**: 起動・画面切替・カウントダウンなどをパッパと瞬間切替せず、意図に合うイージング（優雅な浮上／きびきび変形／軽やかな消散／円周スイープ）と OS の減速設定尊重・フェイルセーフを組み込む
+- **遊び心×リアルな表現（要所 1 か所）**: 進捗や使用ペースなど「今どのくらいの速さか」を直感させたい指標は、車の計器盤（半円ペースメーター＋白▼目安＋始動スイープ）のように本物のデータに根ざした表現を検討する
+- **初見ノイズの排除**: 主コンテンツ（映像・記事・データ）の上に開発者向けの内部ステータスバッジを重ねない
 
 ### Step 5: 撮って、見て、直す（必須）
 
 ```bash
+node scripts/capture.mjs <ページの HTML か URL> --theme both --dry-run
 node scripts/capture.mjs <ページの HTML か URL> --theme both
 node scripts/capture.mjs <ページ> --viewports desktop --full
 ```
@@ -115,6 +129,7 @@ python scripts/ux_audit.py audit --path <実装ディレクトリ> --fail-on err
 | [assets/base.css](assets/base.css) | リセット、文字組み、レイアウト、ボタン・入力・カード・バッジ・表・タブ・ダイアログなどの部品 |
 | [assets/exemplars/](assets/exemplars/index.html) | 完成画面のお手本 8 つと一覧（`?theme=dark`、`?accent=teal` で切り替えて見られる。AI の 2 つは `?state=` で状態も切り替わる） |
 | [references/design-rules.md](references/design-rules.md) | 数値ルール（色・文字・余白・角丸・影・レイアウト・動き・状態・文言） |
+| [references/motion-and-tactile-craft.md](references/motion-and-tactile-craft.md) | 心地よいモーション・ステージング・計器盤ペース表現・状態の統一感・初見ノイズ排除の実践ガイド |
 | [references/pattern-catalog.md](references/pattern-catalog.md) | 画面ごとの構成と、迷ったときの判断表 |
 | [references/anti-patterns.md](references/anti-patterns.md) | 「AI が作った感じ」の症状と直し方 |
 | [references/ai-ui-patterns.md](references/ai-ui-patterns.md) | AI 機能の画面の 7 つの型、選び方、作る状態、Microsoft HAX の 18 指針 |
@@ -128,13 +143,21 @@ python scripts/ux_audit.py audit --path <実装ディレクトリ> --fail-on err
 
 ## 実行環境
 
+作業前にランタイムを確認する（Windows では `python` → `py -3`、Linux では `python3` → `python` の順で確認）：
+
+```bash
+python --version
+node --version
+```
+
 - `capture.mjs`：Node.js 22 以上と、Chrome / Edge / Chromium のどれか。npm パッケージは不要。見つからなければ `--browser <パス>` を指定する
 - `ux_audit.py`：Python 3.9 以上、標準ライブラリのみ
 - どちらも勝手にインストールしない。無い場合は「インストールする」「今回は目視・手動で確認する」をユーザーに選んでもらう
 - スクリプトのパスは、スキルを置いた場所に合わせて読み替える（例：`.agents/skills/elite-ux-architect/scripts/capture.mjs`）
 
-## スクリプトを更新すべきとき
+## スクリプト更新・見直し条件
 
-- 同じ見落とし（崩れ・コントラスト不足など）を 2 回以上スクリーンショットで見つけた → `ux_audit.py audit` に検査を足す
-- 新しい画面の種類を 2 回以上作った → `assets/exemplars/` にお手本を足し、pattern-catalog.md に行を足す
+- 同じ見落とし（崩れ・コントラスト不足・無効化状態の枠残りなど）を 2 回以上スクリーンショットやレビューで見つけた → `ux_audit.py audit` に決定論チェックを追加する
+- 使うたびに `ux_audit.py` や `capture.mjs` の閾値・出力先を書き換えている（固定しすぎのサイン） → CLI 引数（層 2）へ外出しするか、定性判断を `references/`（層 3）へ戻す
+- 新しい画面の種類や計器部品を 2 回以上作った → `assets/exemplars/` にお手本を足し、`pattern-catalog.md` や `motion-and-tactile-craft.md` に反映する
 - トークンを変えた → `ux_audit.py tokens` の全プリセットと色相 0〜360 で検証する

@@ -39,13 +39,14 @@ Options:
   --from <selector>    Start the shot at this element instead of the top of the page
   --out-dir <dir>      Output directory (default: .ux-shots)
   --browser <path>     Browser executable (or set UX_BROWSER)
+  --dry-run            Plan target filenames without launching the browser or writing files
   -h, --help           Show this help`);
   process.exit(code);
 }
 
 function parseArgs(argv) {
   const opts = { targets: [], viewports: ['desktop', 'mobile'], themes: ['light'], full: false,
-    query: '', wait: 400, outDir: '.ux-shots', browser: process.env.UX_BROWSER || '', evals: [], from: '' };
+    query: '', wait: 400, outDir: '.ux-shots', browser: process.env.UX_BROWSER || '', evals: [], from: '', dryRun: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const next = () => {
@@ -66,6 +67,7 @@ function parseArgs(argv) {
     else if (arg === '--from') opts.from = next();
     else if (arg === '--out-dir') opts.outDir = next();
     else if (arg === '--browser') opts.browser = next();
+    else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg.startsWith('--')) { console.error(`Unknown option: ${arg}`); process.exit(2); }
     else opts.targets.push(arg);
   }
@@ -215,6 +217,25 @@ async function capture(cdp, url, viewport, theme, opts) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  const plan = [];
+  for (const target of opts.targets) {
+    const url = toUrl(target, opts.query);
+    const suffix = opts.query ? `-${opts.query.replace(/[^a-z0-9]+/gi, '-')}` : '';
+    for (const name of opts.viewports) {
+      for (const theme of opts.themes) {
+        const file = path.join(opts.outDir, `${slug(target)}${suffix}-${name}-${theme}${opts.full ? '-full' : ''}.png`);
+        plan.push({ target, url, name, theme, file });
+      }
+    }
+  }
+  if (opts.dryRun) {
+    for (const item of plan) {
+      console.log(`[dry-run] would capture (${item.name}, ${item.theme}) -> ${item.file}`);
+    }
+    console.log(`[dry-run] ${plan.length} screenshot(s) planned (no browser launched, no files written)`);
+    return;
+  }
+
   const browserPath = findBrowser(opts.browser);
   const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'ux-capture-'));
   const browser = spawn(browserPath, [
@@ -236,18 +257,11 @@ async function main() {
 
     await mkdir(opts.outDir, { recursive: true });
     const written = [];
-    for (const target of opts.targets) {
-      const url = toUrl(target, opts.query);
-      for (const name of opts.viewports) {
-        for (const theme of opts.themes) {
-          const png = await capture(cdp, url, VIEWPORTS[name], theme, opts);
-          const suffix = opts.query ? `-${opts.query.replace(/[^a-z0-9]+/gi, '-')}` : '';
-          const file = path.join(opts.outDir, `${slug(target)}${suffix}-${name}-${theme}${opts.full ? '-full' : ''}.png`);
-          await writeFile(file, png);
-          written.push(file);
-          console.log(`saved ${file}`);
-        }
-      }
+    for (const item of plan) {
+      const png = await capture(cdp, item.url, VIEWPORTS[item.name], item.theme, opts);
+      await writeFile(item.file, png);
+      written.push(item.file);
+      console.log(`saved ${item.file}`);
     }
     console.log(`${written.length} screenshot(s) written to ${path.resolve(opts.outDir)}`);
   } finally {

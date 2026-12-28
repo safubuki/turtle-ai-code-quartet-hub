@@ -130,11 +130,15 @@
   --shadow-xl: 0 28px 56px -16px light-dark(oklch(0.25 0.03 var(--brand-h) / 0.22), oklch(0 0 0 / 0.6));
 
   /* ---- Motion (transform と opacity だけを動かす) ------------------ */
-  --dur-1: 120ms;  /* hover・押下 */
-  --dur-2: 200ms;  /* 開閉・切り替え */
-  --dur-3: 320ms;  /* 画面内の大きな移動 */
+  --dur-1: 120ms;      /* hover・押下 */
+  --dur-2: 200ms;      /* 開閉・切り替え・無効化行の減光 */
+  --dur-3: 320ms;      /* 画面内の大きな移動・モード変形 */
+  --dur-enter: 420ms;  /* 静かな浮上・編集画面への遷移 */
+  --dur-sweep: 920ms;  /* カウントダウン円弧・計器針のスイープ */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-silk: cubic-bezier(0.37, 0, 0.63, 1);    /* SineEase 相当の優雅な出入り */
+  --ease-suction: cubic-bezier(0.4, 0, 0.65, 0.8); /* 1 点へ吸い込まれる退場 */
 
   /* ---- Layout ------------------------------------------------------ */
   --container: 72rem;        /* 1152px */

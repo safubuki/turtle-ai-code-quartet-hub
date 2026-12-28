@@ -168,6 +168,66 @@
     </div>
   </section>
 
+  <section class="group" aria-labelledby="g-tactile">
+    <h2 id="g-tactile">心地よい動きと計器表現</h2>
+    <p>無効化時の統一グレーアウト、遊び心とリアルさを両立した計器盤ペースメーター、連続的に切り替わるカウントダウンのお手本。設計原則は <code>references/motion-and-tactile-craft.md</code>。</p>
+    <div class="demo card">
+      <div class="demo-grid">
+        <div class="stack" style="--stack-gap: var(--space-4)">
+          <h3>無効化行の統一感（選択枠を残さず項目名ごと減光）</h3>
+          <div class="control-row">
+            <span class="control-row__label">滑らか補間（MP4 時）</span>
+            <div class="segmented" role="group" aria-label="滑らか補間">
+              <button aria-pressed="true">元のまま</button>
+              <button aria-pressed="false">60fps滑らか</button>
+            </div>
+          </div>
+          <div class="control-row" data-disabled="true" aria-disabled="true">
+            <span class="control-row__label">滑らか補間（GIF 時は一括グレーアウト）</span>
+            <div class="segmented" role="group" aria-label="滑らか補間（無効）">
+              <button disabled>元のまま</button>
+              <button disabled>60fps滑らか</button>
+            </div>
+          </div>
+          <p class="rule">直前にどちらを選んでいたかに関係なく、無効化時は<b>すべての強調枠を外し、ラベルごと減光</b>する。</p>
+        </div>
+
+        <div class="stack" style="--stack-gap: var(--space-4)">
+          <h3>計器盤ペースメーター ＆ 滑らかカウントダウン</h3>
+          <div class="cluster" style="gap: var(--space-6); align-items: center;">
+            <div class="pace-gauge" role="img" aria-label="使用ペース 78%（適正目安のやや右側）">
+              <svg class="pace-gauge__svg" viewBox="0 0 160 92" aria-hidden="true">
+                <!-- 3 ゾーン（余裕: 緑 / 注意: 琥珀 / 超過: 赤、境界スリット入り） -->
+                <path class="pace-gauge__track" d="M 16 80 A 64 64 0 0 1 78 16" stroke="var(--success)"/>
+                <path class="pace-gauge__track" d="M 82 16 A 64 64 0 0 1 124 34" stroke="var(--warning)"/>
+                <path class="pace-gauge__track" d="M 127 37 A 64 64 0 0 1 144 80" stroke="var(--danger)"/>
+                <path class="pace-gauge__lit" d="M 16 80 A 64 64 0 0 1 78 16" stroke="var(--success)"/>
+                <path class="pace-gauge__lit" d="M 82 16 A 64 64 0 0 1 118 29" stroke="var(--warning)"/>
+                <!-- 目標目安マーカー（高コントラスト▼＋背景色縁取り） -->
+                <polygon points="80,19 75,10 85,10" fill="var(--text)" stroke="var(--surface)" stroke-width="1.6"/>
+                <!-- 外周のみの赤い針（中央の数値を隠さない） -->
+                <line x1="108" y1="42" x2="122" y2="26" stroke="var(--danger)" stroke-width="3" stroke-linecap="round"/>
+              </svg>
+              <div class="pace-gauge__readout">
+                <span class="pace-gauge__value">78%</span>
+                <span class="pace-gauge__caption">PACE</span>
+              </div>
+            </div>
+
+            <div class="countdown-medallion" role="status" aria-label="録画開始まであと 3 秒">
+              <svg class="countdown-medallion__ring" viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="45" fill="none" stroke="var(--border)" stroke-width="3.5"/>
+                <circle class="countdown-medallion__arc" cx="50" cy="50" r="45"/>
+              </svg>
+              <span class="countdown-medallion__digit">3</span>
+            </div>
+          </div>
+          <p class="rule"><b>計器表現</b>は「残量」だけでなく「今どのペースか（▼目安）」を直感させ、<b>カウントダウン</b>は円周掃引と柔らか出入りで連続させる。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="group" aria-labelledby="g-overlay">
     <h2 id="g-overlay">ダイアログ・トースト</h2>
     <p>確認が必要な操作だけダイアログで止める。完了の知らせはトーストで、操作を止めない。</p>
