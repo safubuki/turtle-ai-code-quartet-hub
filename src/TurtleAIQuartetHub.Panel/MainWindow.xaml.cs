@@ -827,6 +827,7 @@ public partial class MainWindow : Window
         _statusStore.ResetApplicationPathSettings();
         SettingsConfigPathText.Text = AppConfig.GetUserConfigPath();
         RefreshAiNotifySettingsStatus();
+        _ = RefreshCodexHookTrustAsync();
         RefreshCopilotWatchStatus();
         VscodeSettingsActionStatusText.Visibility = Visibility.Collapsed;
         RefreshVscodeSettingsOverview();
@@ -7012,6 +7013,13 @@ public partial class MainWindow : Window
         if (AiHookSettingsPreviewOverlay.Visibility == Visibility.Visible && e.Key == Key.Escape)
         {
             HideAiHookSettingsPreviewDialog();
+            e.Handled = true;
+            return;
+        }
+
+        if (CodexHookApprovalOverlay.Visibility == Visibility.Visible && e.Key == Key.Escape)
+        {
+            HideCodexHookApprovalDialog();
             e.Handled = true;
             return;
         }

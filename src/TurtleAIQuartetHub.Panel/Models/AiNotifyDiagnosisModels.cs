@@ -13,7 +13,10 @@ public enum AiNotifyFixKind
     ReinstallHooks,
 
     // ~/.claude/settings.json の "disableAllHooks": true を取り除く（バックアップを残す）。
-    RemoveClaudeDisableAllHooks
+    RemoveClaudeDisableAllHooks,
+
+    // Codex のフックを承認する。実行されるコマンドを画面で見せ、利用者が「承認する」を押したときだけ書く。
+    ApproveCodexHooks
 }
 
 /// <summary>確認した項目 1 行の結果。問題がなくても並べ、何を確かめたかを見せる。</summary>
@@ -148,4 +151,5 @@ public sealed record AiNotifyProbeResults(
     AiNotifyProcessRun? PowerShellCheck,
     AiNotifyProcessRun? PowerShellCommandCheck,
     string? GitBashPath,
-    AiNotifyProbe? GitBashProbe);
+    AiNotifyProbe? GitBashProbe,
+    CodexHookTrustReport? CodexHookTrust = null);

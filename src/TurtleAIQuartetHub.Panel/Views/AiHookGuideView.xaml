@@ -381,7 +381,7 @@
                          Margin="0,6,0,0" Style="{StaticResource GuideBody}" />
             </StackPanel>
           </Border>
-          <TextBlock Text="Codex は初回に CLI の /hooks で承認してください。Grok と Antigravity は設定のあと、開いているセッションやウィンドウを開き直してください。未信頼の作業フォルダでは /hooks-trust が必要です。登録したファイルは、設定画面の「フォルダ」と「設定を見る」から確認できます。"
+          <TextBlock Text="Codex は、フックを設定したあとに承認が必要です。承認するまで、Codex はフックを何も表示せずに読み飛ばします。設定画面に「承認待ち」と出たら、「内容を見て承認」を押してください。Grok と Antigravity は設定のあと、開いているセッションやウィンドウを開き直してください。未信頼の作業フォルダでは /hooks-trust が必要です。登録したファイルは、設定画面の「フォルダ」と「設定を見る」から確認できます。"
                      Margin="0,10,0,0" Style="{StaticResource GuideBody}" />
         </StackPanel>
 

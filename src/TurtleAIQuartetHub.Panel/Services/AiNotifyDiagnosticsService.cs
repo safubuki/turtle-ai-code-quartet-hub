@@ -306,7 +306,13 @@ public static class AiNotifyDiagnosticsService
             }
         }
 
-        return new AiNotifyProbeResults(pipeDelivered, powerShellProbe, powerShellCheck, powerShellCommandCheck, gitBashPath, gitBashProbe);
+        // PowerShell の起動時間（N16）に影響しないよう、試験送信が終わってから Codex を起動して聞く。
+        var codexHookTrust = installer.GetStatus().Any(status => status.Tool == "codex" && status.Status == AiNotifyHookStatus.Installed)
+            ? await new CodexHookTrustService(installer).CheckAsync(cancellationToken)
+            : null;
+
+        return new AiNotifyProbeResults(
+            pipeDelivered, powerShellProbe, powerShellCheck, powerShellCommandCheck, gitBashPath, gitBashProbe, codexHookTrust);
     }
 
     private static async Task<bool> RunPipeSelfTestAsync(AiNotifyProbeRegistry registry, string homeDirectory, CancellationToken cancellationToken)
@@ -578,7 +584,7 @@ public static class AiNotifyDiagnosticsService
         AnalyzeGitBash(installer, environment, probes, statuses, findings, checks);
         AnalyzeRegistrations(installer, statuses, registrations, findings, checks);
         AnalyzeClaude(installer, environment, findings, checks);
-        AnalyzeCodex(installer, environment, findings, checks);
+        AnalyzeCodex(installer, environment, probes.CodexHookTrust, findings, checks);
         AnalyzeCopilot(installer, environment, findings, checks);
         AnalyzeVsCodeSettings(installer, environment, findings, checks);
         var components = DetectComponents(environment);
@@ -893,7 +899,7 @@ public static class AiNotifyDiagnosticsService
             findings.Add(new AiNotifyFinding("N20", noneInstalled ? SystemHealthLevel.Critical : SystemHealthLevel.Warning,
                 $"フックが未設定のツールがあります: {string.Join("、", unset)}",
                 "設定フォルダはありますが、ハブへ知らせるフックが登録されていません。このツールの作業中・完了は表示されません。",
-                "使っているツールなら、「直せる問題を修復」（または「フックを設定」）で登録します。Codex は登録のあと CLI の /hooks で承認してください。",
+                "使っているツールなら、「直せる問題を修復」（または「フックを設定」）で登録します。Codex は登録のあとに承認が必要です。",
                 AiNotifyFixKind.ReinstallHooks));
         }
 
@@ -902,7 +908,7 @@ public static class AiNotifyDiagnosticsService
             findings.Add(new AiNotifyFinding("N22", SystemHealthLevel.Warning,
                 "フックの登録内容が今の版と違います",
                 $"{string.Join("、", outdated)}。ユーザー名やホームフォルダが変わった、古い版のハブで登録した、手作業で書き換えた、のいずれかです。",
-                "「直せる問題を修復」で登録し直します（ほかの設定は残し、書き換え前の内容を .turtle-hub-backup に残します）。Codex は登録し直したあと CLI の /hooks で承認し直してください。",
+                "「直せる問題を修復」で登録し直します（ほかの設定は残し、書き換え前の内容を .turtle-hub-backup に残します）。Codex は登録し直したあとに承認し直しが必要です。",
                 AiNotifyFixKind.ReinstallHooks));
         }
     }
@@ -1001,6 +1007,7 @@ public static class AiNotifyDiagnosticsService
     private static void AnalyzeCodex(
         AiNotifyHookInstaller installer,
         AiNotifyDiagnosticsEnvironment environment,
+        CodexHookTrustReport? hookTrust,
         List<AiNotifyFinding> findings,
         List<AiNotifyCheck> checks)
     {
@@ -1059,8 +1066,41 @@ public static class AiNotifyDiagnosticsService
             }
         }
 
-        checks.Add(new AiNotifyCheck("Codex の /hooks 承認", AiNotifyCheckState.Skipped,
-            "この PC からは確かめられません。Codex は登録内容が変わると、承認し直すまでフックを動かしません。"));
+        AnalyzeCodexHookTrust(hookTrust, findings, checks);
+    }
+
+    // Codex は、承認していないフックを何も表示せずに読み飛ばす。登録が正しくても知らせは 1 件も届かない。
+    private static void AnalyzeCodexHookTrust(CodexHookTrustReport? hookTrust, List<AiNotifyFinding> findings, List<AiNotifyCheck> checks)
+    {
+        const string name = "Codex のフックの承認";
+        switch (hookTrust?.State)
+        {
+            case null:
+                checks.Add(new AiNotifyCheck(name, AiNotifyCheckState.Skipped, "Codex のフックが未設定のため、確かめていません。"));
+                break;
+            case CodexHookTrustState.Approved:
+                checks.Add(new AiNotifyCheck(name, AiNotifyCheckState.Ok, hookTrust.Detail));
+                break;
+            case CodexHookTrustState.NeedsApproval:
+                checks.Add(new AiNotifyCheck(name, AiNotifyCheckState.Problem, $"{hookTrust.Detail}。"));
+                findings.Add(new AiNotifyFinding("N43", SystemHealthLevel.Critical,
+                    "Codex のフックが承認されていません",
+                    $"フックは登録してありますが、Codex の承認がありません（{hookTrust.Detail}）。Codex は、承認していないフックを何も表示せずに読み飛ばすため、作業中・完了の知らせが届きません。初めて設定したとき、登録の内容が変わったとき、Codex の設定（config.toml）を作り直したときに起こります。",
+                    "「直せる問題を修復」を押し、実行されるコマンドを確かめて承認してください（Codex CLI の /hooks でも承認できます）。承認したあとは、Codex で新しい会話を始めるか、VS Code のウィンドウを再読み込みしてください。",
+                    AiNotifyFixKind.ApproveCodexHooks));
+                break;
+            case CodexHookTrustState.Disabled:
+                checks.Add(new AiNotifyCheck(name, AiNotifyCheckState.Problem, $"{hookTrust.Detail}。"));
+                findings.Add(new AiNotifyFinding("N44", SystemHealthLevel.Warning,
+                    "Codex の画面で、ハブのフックがオフになっています",
+                    $"フックは承認済みですが、Codex のフックの画面でオフになっています（{hookTrust.Detail}）。オフの知らせは届きません。",
+                    "わざとオフにしたのでなければ、Codex CLI の /hooks か、VS Code の Codex の設定にあるフックの画面でオンに戻してください。"));
+                break;
+            default:
+                checks.Add(new AiNotifyCheck(name, AiNotifyCheckState.Skipped,
+                    $"{hookTrust.Detail} Codex CLI の /hooks で承認しているかを確かめてください。"));
+                break;
+        }
     }
 
     private static void AnalyzeCopilot(
@@ -1322,7 +1362,7 @@ public static class AiNotifyDiagnosticsService
                 + "考えられるのは、VS Code や AI ツールの更新でフックの扱いが変わった、この PC からは見えない組織の設定（GitHub の組織設定でのプレビュー機能の停止、Claude の管理コンソールからの配布）、Codex の未承認、Grok・Antigravity の開き直し忘れです。",
                 "AI に短い指示を出して終わるのを待ち、「再解析」を押してください。それでも 0 件なら、ツールの画面で確かめてください。"
                 + "GitHub Copilot（VS Code）: コマンドパレットで「hooks」と入力してチャットのフックの一覧を開き、turtle-ai-quartet-hub のフックが載っているか、「Won't run」（動かない）の表示がないか。"
-                + "Claude Code: CLI の /hooks に載っているか。Codex: /hooks で承認しているか。"
+                + "Claude Code: CLI の /hooks に載っているか。Codex: 「確認した内容」の「Codex のフックの承認」が OK か。"
                 + "「確認した内容」の VS Code・拡張機能の版を、通知が届いている PC の版と比べると、更新の影響かどうかを切り分けられます。"));
         }
 
@@ -1528,7 +1568,7 @@ public static class AiNotifyDiagnosticsService
             if (codexAfter?.Status == AiNotifyHookStatus.Installed
                 && (!before.TryGetValue("codex", out var codexBefore) || !codexBefore.IsCurrent))
             {
-                messages.Add("Codex は登録が変わったため、CLI の /hooks で承認し直してください。");
+                messages.Add("Codex は登録が変わったため、承認し直しが必要です。");
             }
 
             if (installResults.Any(result => result.Tool is "grok" or "antigravity" && result.Status == AiNotifyHookStatus.Installed))
@@ -1537,6 +1577,7 @@ public static class AiNotifyDiagnosticsService
             }
         }
 
+        // Codex の承認はここでは行わない。画面でコマンドを見せ、利用者が認めてから書く（MainWindow.CodexHookApproval.cs）。
         if (kinds.Contains(AiNotifyFixKind.RemoveClaudeDisableAllHooks))
         {
             try
@@ -1553,7 +1594,7 @@ public static class AiNotifyDiagnosticsService
             }
         }
 
-        if (messages.Count == 0)
+        if (messages.Count == 0 && !kinds.Contains(AiNotifyFixKind.ApproveCodexHooks))
         {
             messages.Add("修復が必要なものはありませんでした。");
         }

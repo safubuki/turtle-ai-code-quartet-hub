@@ -4,6 +4,7 @@
         xmlns:models="clr-namespace:TurtleAIQuartetHub.Panel.Models"
         xmlns:local="clr-namespace:TurtleAIQuartetHub.Panel"
         xmlns:views="clr-namespace:TurtleAIQuartetHub.Panel.Views"
+        xmlns:services="clr-namespace:TurtleAIQuartetHub.Panel.Services"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Turtle AI Code Quartet Hub"
         Width="616"
@@ -4495,7 +4496,27 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock Margin="0,7,0,0" FontSize="11" Foreground="{StaticResource MutedTextBrush}"
-                               Text="Codex：初回は CLI の /hooks で承認してください。Grok・Antigravity：設定のあと、開いているセッションやウィンドウを開き直してください。" TextWrapping="Wrap" />
+                               Text="Codex：設定のあとに承認が必要です（承認待ちのときは、この下に案内が出ます）。Grok・Antigravity：設定のあと、開いているセッションやウィンドウを開き直してください。" TextWrapping="Wrap" />
+                    <!-- Codex は未承認のフックを何も表示せずに読み飛ばす。「設定済み」だけでは気づけないため、承認待ちのときだけ出す。 -->
+                    <Border x:Name="CodexHookApprovalNoticeBorder" Visibility="Collapsed" Margin="0,8,0,0" Padding="12,9"
+                            Background="#1B221E" BorderBrush="#F2CA57"
+                            BorderThickness="3,1,1,1" CornerRadius="8">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="Codex のフックが承認待ちです" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                                     Foreground="{StaticResource TextBrush}" />
+                          <TextBlock Text="承認するまで、Codex の作業中・完了は表示されません。" Margin="0,3,0,0" FontSize="11" TextWrapping="Wrap"
+                                     Foreground="{StaticResource MutedTextBrush}" />
+                        </StackPanel>
+                        <Button x:Name="ReviewCodexHooksButton" Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
+                                Content="内容を見て承認" Click="ReviewCodexHooksButton_Click" Style="{StaticResource BaseButton}"
+                                ToolTip="Codex が実行するコマンドを確かめてから承認します" />
+                      </Grid>
+                    </Border>
                     <TextBlock x:Name="AiNotifyActionStatusText" Margin="0,6,0,0" Visibility="Collapsed"
                                FontSize="11" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -5467,9 +5488,68 @@
                         ToolTip="結論・キーワード・見つかった問題・確認した内容を、文章でクリップボードへコピーします" />
                 <Button x:Name="FixAiNotifyProblemsButton" Content="直せる問題を修復" Margin="0,0,8,0" IsEnabled="False"
                         Click="FixAiNotifyProblemsButton_Click" Style="{StaticResource BaseButton}"
-                        ToolTip="「修復できます」の問題だけを直します（通知スクリプトとフック登録の書き直し、Claude Code の disableAllHooks の取り除き）。書き換える設定は .turtle-hub-backup に残します" />
+                        ToolTip="「修復できます」の問題だけを直します（通知スクリプトとフック登録の書き直し、Claude Code の disableAllHooks の取り除き、内容を確かめたうえでの Codex のフックの承認）。書き換える設定は .turtle-hub-backup に残します" />
                 <Button x:Name="CloseAiNotifyAnalysisDialogButton" Content="閉じる" MinWidth="88"
                         Click="CloseAiNotifyAnalysisButton_Click" Style="{StaticResource BaseButton}" />
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- Codex のフックの承認。Codex が自動で実行するコマンドを、そのまま見せてから尋ねる。解析の画面（25）の上にも出す。 -->
+    <Border x:Name="CodexHookApprovalOverlay" Grid.RowSpan="5" Visibility="Collapsed"
+            Background="#96090B0A" Panel.ZIndex="28" KeyboardNavigation.TabNavigation="Cycle">
+      <Grid>
+        <Border Margin="14" Padding="16" MaxWidth="600"
+                MaxHeight="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource SubtractConverter}, ConverterParameter=44}"
+                Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrushSoft}"
+                BorderThickness="1" CornerRadius="12" VerticalAlignment="Center">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel>
+              <TextBlock Text="Codex のフックを承認しますか？" FontSize="16" FontWeight="SemiBold"
+                         Foreground="{StaticResource TextBrush}" />
+              <TextBlock Margin="0,6,0,10" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"
+                         Text="承認すると、Codex は次の知らせのたびに、右のコマンドを自動で実行します。カルテットハブへ作業中・完了を知らせるためのもので、指示や返答の文章は送りません。" />
+            </StackPanel>
+            <Border Grid.Row="1" Padding="10,8" Background="#111815" BorderThickness="1"
+                    BorderBrush="{StaticResource BorderBrushSoft}" CornerRadius="8">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                            Style="{StaticResource SlimScrollViewerStyle}">
+                <ItemsControl x:Name="CodexHookApprovalItemsControl" Focusable="False">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type services:CodexHookEntry}">
+                      <Grid Margin="0,2,4,6">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="128" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding EventName}" FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextBrush}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Command}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedTextBrush}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
+            <StackPanel Grid.Row="2" Margin="0,10,0,0">
+              <TextBlock x:Name="CodexHookApprovalScopeText" FontSize="11" TextWrapping="Wrap"
+                         Foreground="{StaticResource MutedTextBrush}" />
+              <TextBlock x:Name="CodexHookApprovalStatusText" Margin="0,8,0,0" Visibility="Collapsed" FontSize="11.5" TextWrapping="Wrap"
+                         Foreground="{StaticResource TextBrush}" AutomationProperties.LiveSetting="Polite" />
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <Button x:Name="CancelCodexHookApprovalButton" Content="キャンセル" MinWidth="96" Margin="0,0,8,0"
+                        Click="CancelCodexHookApprovalButton_Click" Style="{StaticResource BaseButton}" />
+                <Button x:Name="ConfirmCodexHookApprovalButton" Content="承認する" MinWidth="96"
+                        Click="ConfirmCodexHookApprovalButton_Click" Style="{StaticResource LaunchButtonStyle}" />
               </StackPanel>
             </StackPanel>
           </Grid>

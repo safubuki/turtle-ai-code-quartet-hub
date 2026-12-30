@@ -16,6 +16,9 @@ public partial class MainWindow
 {
     private readonly AiNotifyHookInstaller _aiNotifyHookInstaller = new();
 
+    // 設定画面の一覧に出している結果。あとから Codex の承認の状態だけを足すときに、設定・解除のエラー表示を消さない。
+    private IReadOnlyList<AiNotifyHookToolResult>? _aiNotifyHookResults;
+
     // パイプ経由の通知。パネルを前面に出す通常の外部コマンドとは分け、作業の邪魔をしない。
     private void HandleAiHookEvent(string[] args)
     {
@@ -180,14 +183,15 @@ public partial class MainWindow
 
     private void RefreshAiNotifySettingsStatus(IReadOnlyList<AiNotifyHookToolResult>? results = null)
     {
-        results ??= _aiNotifyHookInstaller.GetStatus();
-        AiNotifyHookLocationsItemsControl.ItemsSource = _aiNotifyHookInstaller.GetSettingsLocations(results);
+        _aiNotifyHookResults = results ?? _aiNotifyHookInstaller.GetStatus();
+        AiNotifyHookLocationsItemsControl.ItemsSource = _aiNotifyHookInstaller.GetSettingsLocations(_aiNotifyHookResults, _codexHookTrust);
     }
 
     private void InstallAiNotifyHooksButton_Click(object sender, RoutedEventArgs e)
     {
         var results = _aiNotifyHookInstaller.Install();
         RefreshAiNotifySettingsStatus(results);
+        _ = RefreshCodexHookTrustAsync();
         DiagnosticLog.Write(
             LogLevel.Info,
             $"AI notify hooks installed: {string.Join(", ", results.Select(result => $"{result.Tool}={result.Status}"))}");
@@ -197,6 +201,7 @@ public partial class MainWindow
     {
         var results = _aiNotifyHookInstaller.Uninstall();
         RefreshAiNotifySettingsStatus(results);
+        _ = RefreshCodexHookTrustAsync();
         _statusStore.ResetAllAiActivity();
         _hookedCopilotSessions.Clear();
 

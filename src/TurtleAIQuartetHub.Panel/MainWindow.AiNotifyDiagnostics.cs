@@ -151,6 +151,22 @@ public partial class MainWindow
         {
             var installer = _aiNotifyHookInstaller;
             outcome = await Task.Run(() => AiNotifyDiagnosticsService.ApplyFixes(installer, diagnosis));
+            RefreshAiNotifySettingsStatus(outcome.InstallResults);
+
+            // Codex は、登録を書き直したあとも承認し直すまで動かない。承認待ちなら、続けて中身を見せて尋ねる。
+            if (diagnosis.Findings.Any(finding => finding.Fix is AiNotifyFixKind.ApproveCodexHooks or AiNotifyFixKind.ReinstallHooks))
+            {
+                await RefreshCodexHookTrustAsync();
+                if (_codexHookTrust is { State: CodexHookTrustState.NeedsApproval } report
+                    && AiNotifyAnalysisOverlay.Visibility == Visibility.Visible)
+                {
+                    var approved = await AskCodexHookApprovalAsync(report);
+                    outcome = outcome with
+                    {
+                        Messages = [.. outcome.Messages, approved ? CodexHookApprovedMessage : "Codex のフックは、まだ承認していません。"]
+                    };
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -162,7 +178,6 @@ public partial class MainWindow
             _aiNotifyFixRunning = false;
         }
 
-        RefreshAiNotifySettingsStatus(outcome.InstallResults);
         DiagnosticLog.Write(LogLevel.Info, $"AI notify analysis fixes applied: {diagnosis.KeywordText} -> {string.Join(" / ", outcome.Messages)}");
         AiNotifyAnalysisFixResultText.Text = "修復の結果: " + string.Join(" ", outcome.Messages) + " 下は、修復のあとに解析し直した結果です。";
         AiNotifyAnalysisFixResultBorder.Visibility = Visibility.Visible;

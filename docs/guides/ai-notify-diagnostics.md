@@ -19,7 +19,7 @@
 | ① ハブ | 受け口が受け取れるか（ハブ自身から確認の知らせを送る）、管理者として実行していないか、ハブが複数起動していないか | 受け口へ 1 件送る |
 | ② PowerShell | 通知スクリプトの有無と内容、フックと**同じコマンド**での試験送信、実行ポリシー（グループポリシー）、言語モード、起動にかかった時間、Git Bash 経由（Claude Code の実行方法）の試験送信 | PowerShell を最大 3 回、Git Bash を 1 回起動する |
 | ③ 登録 | 5 ツールそれぞれのフック登録が、今の版の内容（知らせの種類と通知スクリプトのパス）と同じか | 読み取りだけ |
-| ④ ツール側 | Claude Code の `disableAllHooks`・管理設定・`CLAUDE_CONFIG_DIR`、Codex の `[features] hooks`・管理設定・`CODEX_HOME`、Copilot のポリシー・VS Code のポリシー・`COPILOT_HOME`、VS Code の `chat.useHooks`・ポリシー `ChatHooks` | 読み取りだけ（ファイルとレジストリ） |
+| ④ ツール側 | Claude Code の `disableAllHooks`・管理設定・`CLAUDE_CONFIG_DIR`、Codex の `[features] hooks`・管理設定・`CODEX_HOME`・フックの承認、Copilot のポリシー・VS Code のポリシー・`COPILOT_HOME`、VS Code の `chat.useHooks`・ポリシー `ChatHooks` | 読み取りだけ（ファイルとレジストリ）。Codex のフックの承認だけは、Codex 本体を一度起動して聞く |
 | ⑤ ログと版 | 今日届いた知らせの件数（表示に使った・フォルダが合わない・使わない種類）、ツールごとに最後に知らせが届いた日時（ログに残っている数日分）、VS Code（GitHub Copilot を内蔵）と拡張機能の版・この PC でその版になった日時、ウィンドウを開いているスロット | 読み取りだけ |
 
 - 試験の知らせはツール名 `quartet-diagnostic` で送り、ハブは `HandleAiHookEvent` の先頭で受け取ってスロットへ渡さない。ログには `AI notify analysis probe received` と出る（`AI event:` の件数には入らない）。
@@ -27,7 +27,8 @@
 - 解析は設定ファイルを変えない。変えるのは「直せる問題を修復」を押したときだけ。
 - ログの日時は書いたときの形式（カルチャに依存しない西暦）のまま読む。地域設定で和暦を選んだ PC でも、今日の知らせを取り違えない（2026-12-11 に修正。それまでは「ログを表示」の本日分も 0 行になりえた）。
 - 版と日時: VS Code は `インストール先\<版ごとのフォルダ>\resources\app` のうち最も新しく作られたフォルダの版（`package.json`）と作成日時、内蔵の Copilot は同じフォルダの `extensions\copilot\package.json`。拡張機能（Claude Code・Codex・旧来の Copilot Chat 拡張）は `~/.vscode/extensions/extensions.json` の `version` と `installedTimestamp`。「通知が届いている PC」と版を比べると、更新の影響かどうかを切り分けられる。
-- この PC から確かめられないもの: Claude の管理コンソールから配布される設定（サーバー配布）、GitHub の組織設定（エディターのプレビュー機能など）、Codex の `/hooks` 承認の状態。確認した内容の一覧に「—」で出す。
+- この PC から確かめられないもの: Claude の管理コンソールから配布される設定（サーバー配布）、GitHub の組織設定（エディターのプレビュー機能など）。確認した内容の一覧に「—」で出す。
+- Codex のフックの承認: Codex は、承認していないフックや、承認後に内容が変わったフックを、何も表示せずに読み飛ばす。`hooks.json` の登録が正しくても知らせは 1 件も届かない。解析は Codex 本体（VS Code の拡張機能に入っているもの → npm 版 → PATH の順）を `codex app-server` として起動し、`hooks/list` で状態を聞く。Codex の設定は変えない。本体が見つからない、応答しない、古い版で `hooks/list` が無いときは「—」で出す。
 - 「VS Code の Copilot をフックなしで表示」の行に、設定のオン・オフと、オンのときに会話の記録から見つけた件数（ログの `Copilot watch:`）を出す。フックの知らせ（`AI event:`）の件数には入れない。
 
 ## 伝え方の例
@@ -50,7 +51,8 @@ N60 は最後に合わなかったフォルダとスロットのフォルダ、N
 
 | 修復の種類 | 対象のコード | していること |
 |---|---|---|
-| フックの書き直し | N10・N11・N15・N20・N22 | 「フックを設定」と同じ。通知スクリプトを書き直し、インストール済みのツールの登録を今の内容に揃える。ほかの設定は残し、書き換え前を `.turtle-hub-backup` に残す。Codex の登録が変わったときは `/hooks` での再承認を案内する |
+| フックの書き直し | N10・N11・N15・N20・N22 | 「フックを設定」と同じ。通知スクリプトを書き直し、インストール済みのツールの登録を今の内容に揃える。ほかの設定は残し、書き換え前を `.turtle-hub-backup` に残す。Codex の登録が変わったときは、続けて承認の画面を出す |
+| Codex のフックの承認 | N43 | 実行されるコマンドを画面に見せ、「承認する」を押したときだけ、Codex 本体の `config/batchWrite` で `~/.codex/config.toml` の `hooks.state` に書く（VS Code の Codex 拡張の「Review hooks」と同じ手順）。対象はハブが書いたコマンドと完全に同じフックだけで、ほかのフックは承認しない。見せたあとに内容が変わったときは承認せず、見せ直す |
 | `disableAllHooks` の取り除き | N30 | `~/.claude/settings.json` の `"disableAllHooks": true` だけを消す。フックの書き直しと両方行うときは書き直しを先にし、バックアップに利用者の `disableAllHooks` が残るようにする |
 
 管理設定・グループポリシー・環境変数・ワークスペースの設定（N13・N14・N31〜N33・N40〜N42・N50〜N53）は、PC の管理者や利用者の判断が要るため修復しない。
@@ -85,7 +87,7 @@ Git Bash は `CLAUDE_CODE_GIT_BASH_PATH`、`%ProgramFiles%\Git\bin\bash.exe`、`
 |---|---|---|---|---|---|
 | N20 | フックが未設定のツールがある（注意。設定済みのツールが 1 つもなければ要対処・修復可） | ツールの設定フォルダはあるが、ハブの登録がない | まだ「フックを設定」していない、解除した、ツールを後から入れた | 使っているツールなら修復 | ツールの追加を検出して設定を促す |
 | N21 | フックの設定ファイルを読めない（要対処） | JSON として読めない、読み取りを拒否された | 手作業の編集ミス、ほかのツールの書き込み途中 | 「設定を見る」で直す。`.turtle-hub-backup` から戻す | 壊れた箇所の行・列を表示する |
-| N22 | 登録内容が今の版と違う（注意・修復可） | 登録している（知らせ, コマンド）の組が今の版と一致しない。足りない知らせ・古い登録・重複・Antigravity の `enabled: false` を示す | ユーザー名やホームフォルダの変更、古い版で登録、手作業の書き換え | 修復。Codex は `/hooks` で承認し直す | — |
+| N22 | 登録内容が今の版と違う（注意・修復可） | 登録している（知らせ, コマンド）の組が今の版と一致しない。足りない知らせ・古い登録・重複・Antigravity の `enabled: false` を示す | ユーザー名やホームフォルダの変更、古い版で登録、手作業の書き換え | 修復。Codex は続けて承認し直す（N43） | — |
 
 ## ④ AI ツール側の設定・管理ポリシー（N30〜N53）
 
@@ -98,6 +100,8 @@ Git Bash は `CLAUDE_CODE_GIT_BASH_PATH`、`%ProgramFiles%\Git\bin\bash.exe`、`
 | N40 | Codex の設定でフックの機能が切られている（要対処） | `config.toml`（`CODEX_HOME` があればその中）の `[features]` に `hooks = false` / `codex_hooks = false` | 利用者が切った | 取り除いて Codex を開き直す | — |
 | N41 | Codex の管理設定でユーザーのフックが止められている（要対処） | `%ProgramData%\OpenAI\Codex\*.toml` に `allow_managed_hooks_only = true` または `[features] hooks = false` | PC の管理者が配布した設定 | 管理者に相談 | — |
 | N42 | Codex が別の場所の設定を読んでいる（要対処） | 環境変数 `CODEX_HOME` が `~/.codex` 以外で、その場所の `hooks.json` にハブの登録がない | 設定フォルダを移している | 解除するか、hooks.json を写して `/hooks` で承認 | `CODEX_HOME` を見て登録先を変える |
+| N43 | Codex のフックが承認されていない（要対処・修復可） | `hooks/list` で、ハブのフックに `trusted`・`managed` 以外（`untrusted`・`modified`）がある | 初めて設定した、登録の内容が変わった、Codex の設定（`config.toml`）を作り直した | 修復でコマンドを確かめて承認（Codex CLI の `/hooks` でもよい）。そのあと、Codex で新しい会話を始めるか VS Code のウィンドウを再読み込みする（開いたままの会話には反映されない） | — |
+| N44 | Codex の画面でハブのフックがオフ（注意） | 承認済みだが `enabled` が false | 利用者が Codex のフックの画面で切った | Codex のフックの画面でオンに戻す（利用者の選択なので、ハブからは戻さない） | — |
 | N50 | GitHub Copilot のポリシーでユーザーのフックが止められている（要対処） | `%ProgramData%\GitHub\Copilot\policy.d\*.json`、または `HKLM` / `HKCU\SOFTWARE\Policies\GitHub\Copilot` に `allowManagedHooksOnly` / `strictPluginOnlyCustomization`（hooks） | PC の管理者が配布したポリシー | 管理者に相談。VS Code の Copilot は、歯車設定の「[フックなしで表示する](ai-notification-hooks.md#vs-code-の-github-copilot-でフックが使えないとき)」で代わりに表示できる | — |
 | N51 | VS Code のポリシーでチャットのフックが管理者のものだけ（要対処） | `HKLM` / `HKCU\SOFTWARE\Policies\Microsoft\VSCode` の `ChatAllowManagedHooksOnly` が有効 | PC の管理者が配布した VS Code のポリシー（Copilot CLI には影響しない） | 管理者に相談。許可されるまでは「フックなしで表示する」（N50 と同じ） | — |
 | N52 | Copilot が別の場所のフックを読んでいる（要対処） | 環境変数 `COPILOT_HOME` が `~/.copilot` 以外で、その場所の `hooks\turtle-ai-quartet-hub.json` にハブの登録がない | 設定フォルダを移している | 解除するか、専用ファイルを写す | `COPILOT_HOME` を見て登録先を変える |
@@ -113,7 +117,7 @@ Git Bash は `CLAUDE_CODE_GIT_BASH_PATH`、`%ProgramFiles%\Git\bin\bash.exe`、`
 | コード | 現象 | 判定 | 想定原因 | 利用者の対処 | 開発側の改善案 |
 |---|---|---|---|---|---|
 | N60 | 開始・完了の知らせがどのスロットのフォルダとも合わない（スロットに結びついた知らせが今日 0 件なら要対処、ほかは注意） | 今日のログの `AI event unmatched:` のうち、開始・応答終了として扱う知らせがある（会話の終了 `sessionEnd`・入力待ち `idle_prompt` などは数えない） | AI をスロット外のフォルダで動かした。ネットワークドライブと UNC、サブストドライブ、シンボリックリンクなど、同じ場所の書き方の違い | スロットで開いているフォルダ（またはその中）で AI を動かす | 書き方の違う同じ場所（UNC とドライブ文字、リンク先）を同一視する |
-| N61 | AI ツールからの知らせが今日は 1 件もハブに届いていない（注意） | 今日のログに AI の知らせが 1 件もなく、試験送信は届き、設定済みのツールがある。原因に「最後に届いた日時とツール」を入れる | 受け口・PowerShell・登録は正常なので、AI ツールがフックを起動していない（VS Code や AI ツールの更新、この PC からは見えない組織の設定、Codex の未承認、開き直し忘れ）。今日まだ AI を使っていないだけのこともある | AI に短い指示を出してから再解析。0 件のままなら、ツールの画面で確かめる（VS Code: コマンドパレットで「hooks」→ チャットのフック一覧に turtle-ai-quartet-hub があるか・「Won't run」の表示がないか。Claude Code・Codex: `/hooks`）。通知が届いている PC と版を比べる | VS Code・拡張機能の版と更新日時の表示（N63 と同時に実装済み）。VS Code 側でフックが読み込まれたかを確かめる手段を探す |
+| N61 | AI ツールからの知らせが今日は 1 件もハブに届いていない（注意） | 今日のログに AI の知らせが 1 件もなく、試験送信は届き、設定済みのツールがある。原因に「最後に届いた日時とツール」を入れる | 受け口・PowerShell・登録は正常なので、AI ツールがフックを起動していない（VS Code や AI ツールの更新、この PC からは見えない組織の設定、Codex の未承認、開き直し忘れ）。今日まだ AI を使っていないだけのこともある | AI に短い指示を出してから再解析。0 件のままなら、ツールの画面で確かめる（VS Code: コマンドパレットで「hooks」→ チャットのフック一覧に turtle-ai-quartet-hub があるか・「Won't run」の表示がないか。Claude Code: `/hooks`。Codex: 確認した内容の「Codex のフックの承認」）。通知が届いている PC と版を比べる | VS Code・拡張機能の版と更新日時の表示（N63 と同時に実装済み）。VS Code 側でフックが読み込まれたかを確かめる手段を探す |
 | N63 | 更新のあとから知らせが届かなくなったツールがある（注意） | VS Code（内蔵 Copilot）・拡張機能がこの PC でその版になった日時が、そのツールの最後の知らせより後で、かつ最後の知らせが更新の 3 日前以内（更新の直前まで使っていた） | 更新でフックの読み込み方や実行のしかたが変わった。更新のあとにまだそのツールを使っていないだけのこともある | そのツールで指示を出して再解析。届かないままなら版と N63 を伝える。拡張機能なら「別のバージョンをインストール」で 1 つ前の版に戻して切り分ける | 版ごとのフックの仕様変更を調べ、ハブの登録を合わせる |
 | N62 | ウィンドウを開いているスロットがない（注意） | ウィンドウを持つスロットが 0 | 照合する相手がない | ハブから VS Code などを起動する | — |
 

@@ -287,7 +287,10 @@ public sealed class AiNotifyHookInstaller
     }
 
     // 保存先の確認は読み取りだけ。未導入ツールのフォルダやフックを暗黙に作らない。
-    public IReadOnlyList<AiNotifyHookLocation> GetSettingsLocations(IReadOnlyList<AiNotifyHookToolResult>? statuses = null)
+    // codexHookTrust は、Codex に聞いた承認の状態（まだ聞いていなければ null）。登録済みでも承認待ちなら知らせは届かない。
+    public IReadOnlyList<AiNotifyHookLocation> GetSettingsLocations(
+        IReadOnlyList<AiNotifyHookToolResult>? statuses = null,
+        CodexHookTrustReport? codexHookTrust = null)
     {
         statuses ??= GetStatus();
         return
@@ -310,9 +313,20 @@ public sealed class AiNotifyHookInstaller
                 AiNotifyHookStatus.ToolMissing => "未インストール",
                 _ => "設定エラー"
             };
+            var statusDetail = status?.Message ?? "設定状態を確認できませんでした。";
+            if (tool == "codex" && statusKind == AiNotifyHookStatus.Installed)
+            {
+                (statusText, statusDetail) = codexHookTrust?.State switch
+                {
+                    CodexHookTrustState.NeedsApproval => ("設定済み・承認待ち", "承認するまで、Codex はこのフックを動かしません。作業中・完了は表示されません。"),
+                    CodexHookTrustState.Disabled => ("設定済み・Codex でオフ", "Codex のフックの画面でオフになっています。作業中・完了は表示されません。"),
+                    _ => (statusText, statusDetail)
+                };
+            }
+
             var folder = Path.GetDirectoryName(path)!;
             return new AiNotifyHookLocation(tool, displayName, statusKind, statusText,
-                status?.Message ?? "設定状態を確認できませんでした。", path, displayPath, folder,
+                statusDetail, path, displayPath, folder,
                 Directory.Exists(folder), File.Exists(path));
         }
     }
