@@ -1,6 +1,6 @@
 ---
 name: vector-figure-creator
-description: 伝えたいことに合わせて図の型（情景・実物モック・悪い例と良い例・解剖図・分かれ道・絵コンテ・メーター・チェックシートなど 21 種）を自由に選び、図ごとに「絵で見せる（アイコンと分かりやすい絵）」か「言葉で組み立てを見せる（構造・流れに短い説明文）」かを決めて SVG を描き、親しみやすく一瞬で伝わる静止画のベクター図解を作るスキル。図の多様性・本物らしさ・細い線と落ち着いた配色を自然言語のルールで守り、壊れた SVG・文字の重なりやはみ出し・極小文字・太すぎる線・不要なアニメ・図の型の偏りの検出と PNG プレビューだけを scripts/vector_figure_tool.py に任せる。「ベクターゴー」「ベクターコ゚ー」「ベクター図を作成」「SVG図解を作成」「図解を作って」「イラスト図を作成」「分かりやすい図にして」「ドキュメントを図解化」「vector-figure-creator」「図を多めに説明」などで発火。
+description: 伝えたいことに合わせて図の型（情景・実物モック・悪い例と良い例・解剖図・分かれ道・絵コンテ・メーター・チェックシートなど 21 種）を自由に選び、図ごとに「絵で見せる（アイコンと分かりやすい絵）」か「言葉で組み立てを見せる（構造・流れに短い説明文）」かと対象文脈に合う自然な日本語表現を決めて SVG を描き、親しみやすく一瞬で伝わる静止画のベクター図解を作るスキル。図の多様性・本物らしさ・細い線と落ち着いた配色・文脈に合う語調を自然言語のルールで守り、壊れた SVG・文字の重なりやはみ出し・極小文字・太すぎる線・不要なアニメ・図の型の偏り・不自然な日本語表現の検出と PNG プレビューだけを scripts/vector_figure_tool.py に任せる。「ベクターゴー」「ベクターコ゚ー」「ベクター図を作成」「SVG図解を作成」「図解を作って」「イラスト図を作成」「分かりやすい図にして」「ドキュメントを図解化」「vector-figure-creator」「図を多めに説明」などで発火。
 ---
 
 # Vector Figure Creator
@@ -25,9 +25,9 @@ description: 伝えたいことに合わせて図の型（情景・実物モッ�
 
 | 層 | 担当 | 担う処理 |
 |---|---|---|
-| **層 3：判断・設計・描画（自然言語）** | AI | 文書全体の図の計画（伝えたいこと → 型）、構図・配色・線・余白の設計、SVG の直接執筆、本物らしい画面やスライドのモック、図と重複しない本文、PNG を見た自己レビュー |
-| **層 2：可変境界** | SVG ルート属性・CLI 引数 | `data-figure-type`（図の型 ID）、`data-audit-profile`（監査の厳しさ）、`--profile`・`--max-chars` などの閾値、プレビューの幅・拡大率 |
-| **層 1：ガードと補助（決定論）** | `scripts/vector_figure_tool.py` | `audit`（XML・ID・viewBox・文字の重なり/はみ出し・極小文字・太い線・不要アニメ・画像リンク・型の偏り）、`plan-docs`（図の密度・リンク切れ・文書ごとの型の並び）、`preview`（PNG と一覧シート）、`catalog`（型 ID・アイコン素材・配色）、任意の `layout` / `render` |
+| **層 3：判断・設計・描画（自然言語）** | AI | 文書全体の図の計画（伝えたいこと → 型）、対象文脈に応じたレジスタ選定と自然な日本語コピー設計（[references/copy-and-tone.md](references/copy-and-tone.md)）、構図・配色・線・余白の設計、SVG の直接執筆、本物らしい画面やスライドのモック、図と重複しない本文、PNG を見た自己レビュー |
+| **層 2：可変境界** | SVG ルート属性・CLI 引数 | `data-figure-type`（図の型 ID）、`data-audit-profile`（監査の厳しさ）、`data-copy-register` / `data-copy-allow` / `data-copy-ignore`（文脈・許容語・引用除外）、`--profile`・`--copy-register`・`--copy-allow`・`--max-chars` などの閾値、プレビューの幅・拡大率 |
+| **層 1：ガードと補助（決定論）** | `scripts/vector_figure_tool.py` | `audit`（XML・ID・viewBox・文字の重なり/はみ出し・極小文字・太い線・不要アニメ・画像リンク・型の偏り・不自然な日本語表現 `awkward_copy`）、`plan-docs`（図の密度・リンク切れ・文書ごとの型の並び）、`preview`（PNG と一覧シート）、`catalog`（型 ID・アイコン素材・配色）、任意の `layout` / `render` |
 
 ## 図づくりの 8 つの原則
 
@@ -44,11 +44,23 @@ description: 伝えたいことに合わせて図の型（情景・実物モッ�
    - **言葉で組み立てを見せる図**（構造・流れ・フロー・判断の道筋）：箱や矢印の中に、短い文（1 行 25 字まで、2 行まで）で丁寧に説明する。1 枚 150〜400 字ほど。
    - **実物モック**（画面・スライド）：本物にある見出しや文言を入れる。
    - どのモードでも、「何と何を比べているか」の軸名は削らない。図に入りきらない長い説明は本文と `aria-label` へ。
+   - **言葉遣いは対象文脈に合わせる**（[references/copy-and-tone.md](references/copy-and-tone.md)）。業務・技術・ガイド・クリエイティブ・個人などの場面に応じて `data-copy-register` を選び、過剰な和語置換（`道具を売る会社` 等）や破綻したコロケーション（`AIの減り方`、`人数を答える` 等）を避けつつ、物理的な器具や固有の用語は残す。
 8. **図と本文で同じことを繰り返さない。** 図で見せたことを表で書き写さず、本文は「なぜ」「放っておくと」「コツと例外」を書く。動的ガイド（HTML）の良い可視化があれば、その静止画版を Markdown にも 1〜2 枚入れる。
 
 ## 実行環境
 
-Python 3.10 以上（`python` → `py -3` → `python3` の順で確認）。見つからない場合は勝手にインストールせず、ユーザーに選んでもらいます。
+作業前に Python 3.10 以上を確認します（Windows は `python` → `py -3`、Linux / macOS は `python3` → `python` の順）：
+
+```bash
+# Windows
+python --version
+py -3 --version
+
+# Linux / macOS
+python3 --version
+```
+
+見つからない場合は勝手にインストールせず、ユーザーに選んでもらいます。
 
 1. Python を入れてからスクリプトを実行する（Windows：`winget install Python.Python.3` ／ Ubuntu：`sudo apt install python3`）
 2. 今回はスクリプトを見送り、環境を整えてから監査する
@@ -62,7 +74,7 @@ Python 3.10 以上（`python` → `py -3` → `python3` の順で確認）。見
 
 ### Step 1：図の計画表を作る（描く前に、文書全体で）
 
-1. 対象の文書・題材・参考資料（手元のリポジトリ、実際の画面、過去の資料、ある場合は動的ガイド）を読み、**各節で読み手に一目で分かってほしいこと** を 1 行で書く。既存の文書なら `plan-docs` で棚卸しする。
+1. 対象の文書・題材・参考資料（手元のリポジトリ、実際の画面、過去の資料、ある場合は動的ガイド）を読み、**各節で読み手に一目で分かってほしいこと** を 1 行で書く。あわせて、対象がどの文脈（`business` / `technical` / `guide` / `creative` / `casual`）で語られているかを判断し、図の語調（`data-copy-register`）と残すべき固有語（`data-copy-allow`）を決める（[references/copy-and-tone.md](references/copy-and-tone.md)）。既存の文書なら `plan-docs` で棚卸しする。
 2. その 1 行ごとに、[references/figure-patterns.md](references/figure-patterns.md) から型を選び、次のような計画表を作ってからユーザーに見せる（大きな作業のときは、ここで方向を確認する）。
 
    | 節 | 一目で分かってほしいこと | 型（ID） | 文字のモード | 主役になる絵 |
@@ -87,20 +99,25 @@ python <SKILL_DIR>/scripts/vector_figure_tool.py catalog --section archetypes --
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" role="img"
      aria-label="図で省いた説明を、ここに文章で書く"
      font-family="BIZ UDPGothic, Yu Gothic UI, Meiryo, sans-serif"
-     data-figure-type="before-after" data-audit-profile="diagram">
+     data-figure-type="before-after" data-audit-profile="diagram"
+     data-copy-register="business">
 ```
 
 - `data-figure-type` は `catalog --section archetypes` の ID。`data-audit-profile` は文字のモードに合わせる。絵で見せる図は `icon-rich`、言葉で組み立てを見せる図は `diagram`、画面・スライドのモックは `ui-mock`。
+- `data-copy-register` は Step 1 で決めた文脈（`business` / `technical` / `guide` / `creative` / `casual`、非日本語や反例集のみ `off`）。固有語を残すときは `data-copy-allow="語1,語2"`、`before-after` 図で悪い日本語を引用するパネルには `<g data-copy-ignore="true">` を付ける。
 - 絵で見せる図では、`catalog --section icons` のピクトグラムをそのまま使ってよい（必要なら形を描き直す）。同じ形の部品を何度も並べるときは `render` も使える（[references/script-contract.md](references/script-contract.md)）。どちらも、型や構図をそれに合わせるためには使わない。
 
 ### Step 3：機械のガードを通す
 
 ```bash
 python <SKILL_DIR>/scripts/vector_figure_tool.py audit --input <assets-dir> --format text
+# 文脈レジスタを明示して一括確認する場合（SVG の data-copy-register があれば自動で適用）
+python <SKILL_DIR>/scripts/vector_figure_tool.py audit --input <assets-dir> --copy-register business --format text
 ```
 
 - **エラー（壊れた XML・ID・画像リンク）は必ず直す。**
 - `text_collision`・`text_overflow`・`small_font`・`heavy_stroke` は原則ゼロにする。
+- `awkward_copy`（不自然な日本語表現・レジスタ不整合）が出たら文脈に照らして自然な表現へ直す。物理的な器具や固有語など意図的な例外なら `data-copy-allow` / `data-copy-ignore="true"` で明示する。
 - `low_variety`（同じ型が多すぎる）・`missing_figure_type` が出たら、計画表に戻って型を見直す。
 - `box_heavy`・`too_many_chars` は目安。モックや一覧で意図した場合は `data-audit-profile` を合わせる。
 
@@ -140,6 +157,7 @@ python <SKILL_DIR>/scripts/vector_figure_tool.py preview --input <assets-dir> --
 
 - [references/figure-patterns.md](references/figure-patterns.md) — 図の型 21 種：いつ使うか・描き方・落とし穴
 - [references/visual-design-guide.md](references/visual-design-guide.md) — 認知科学の土台、寸法・線・色・文字の基準、目視チェックリスト
+- [references/copy-and-tone.md](references/copy-and-tone.md) — 対象文脈別（business / technical / guide / creative / casual）の自然な図中コピー設計と例外ルール
 - [references/script-contract.md](references/script-contract.md) — CLI 引数、SVG ルート属性、監査コード、任意の `render` 仕様
 - [scripts/vector_figure_tool.py](scripts/vector_figure_tool.py) — ガード（audit / plan-docs / preview）と補助（catalog / layout / render）
 - [assets/example-spec.json](assets/example-spec.json) — 任意の `render` 用の中間設計 JSON 例

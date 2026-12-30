@@ -233,6 +233,107 @@ EMOJI_RE = re.compile(
     "]"
 )
 
+COPY_REGISTERS = ("auto", "business", "technical", "guide", "creative", "casual", "off")
+EXPLICIT_COPY_REGISTERS = {"business", "technical", "guide", "creative", "casual", "off"}
+JAPANESE_CHAR_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
+PHYSICAL_TOOL_CONTEXT_RE = re.compile(
+    r"治具|工具|器具|調理|料理|大工|工作|掃除|園芸|キャンプ|スポーツ|楽器|文具|画材|物理|キッチン|台所|農具|道具箱|手道具"
+)
+UNIVERSAL_COPY_REGS = frozenset({"universal", "business", "technical", "guide", "creative", "casual"})
+PRO_GUIDE_COPY_REGS = frozenset({"business", "technical", "guide"})
+PRO_ONLY_COPY_REGS = frozenset({"business", "technical"})
+
+
+@dataclass(frozen=True)
+class CopyRule:
+    rule_id: str
+    pattern: re.Pattern[str]
+    registers: frozenset[str]
+    suggestion: str
+    physical_tool_guard: bool = False
+
+
+COPY_RULES: tuple[CopyRule, ...] = (
+    # --- Tier 1: 全文脈で不自然な日本語・モデル固有の言い回し ---
+    CopyRule("ai-decrease", re.compile(r"AIの減り方"), UNIVERSAL_COPY_REGS, "「AIによる削減率」「AI導入の削減効果」など主語と対象を明示"),
+    CopyRule("vague-decrease", re.compile(r"そこで減る"), UNIVERSAL_COPY_REGS, "「作業削減率」「この工程の削減率」など対象を明示"),
+    CopyRule("input-answer", re.compile(r"(?:人数|金額|外注費|単価|時間|工数|件数|割合|数値|数字|価格|予算|費用|条件)を答える"), UNIVERSAL_COPY_REGS, "「〜を入力」「〜を指定」へ言い換え"),
+    CopyRule("number-place", re.compile(r"(?:数字|数値|単価|割合|上限|下限|値)を置く"), UNIVERSAL_COPY_REGS, "「〜を設定」「〜を入力」へ言い換え"),
+    CopyRule("feature-add", re.compile(r"足す機能|機能を足すと|機能を足す"), UNIVERSAL_COPY_REGS, "「追加機能」「機能追加後」へ言い換え"),
+    CopyRule("vendor-dougu", re.compile(r"道具を売る会社|道具を作る会社|道具の会社"), UNIVERSAL_COPY_REGS, "「ベンダー」「ツール提供元」「メーカー」など定着した語へ"),
+    CopyRule("print-suru", re.compile(r"(?:試作|立体|部品|モデル)を刷る"), UNIVERSAL_COPY_REGS, "「3Dプリント」「試作出力」「造形」へ言い換え"),
+    CopyRule("ui-deru", re.compile(r"開くと出る|押すと出る|文で出ます|数字で出ます|表で出ます"), UNIVERSAL_COPY_REGS, "「展開で表示」「クリックで表示」「文章で表示」へ言い換え"),
+    CopyRule("lead-time-watasu", re.compile(r"渡すまで(?:の時間|の日数|にかかる)"), UNIVERSAL_COPY_REGS, "「完了まで」「納品まで」「リードタイム」へ言い換え"),
+    CopyRule("collision-butsukaru", re.compile(r"ぶつかる(?:所|ところ|場所)"), UNIVERSAL_COPY_REGS, "「干渉箇所」「衝突箇所」「競合箇所」へ言い換え"),
+    CopyRule(
+        "abstract-tokoro",
+        re.compile(
+            r"(?:変わった|変わる|分からない|わからない|ねらう|狙う|空いている|空いた|困っている|困った|"
+            r"つまずく|重なる|違う|異なる|大事な|重要な|良い|いい|悪い|気になる|見直す|直す|変える|"
+            r"削る|減る|増える|残る|詰まる|迷う|足りない|欠けている|抜けている)所"
+        ),
+        UNIVERSAL_COPY_REGS,
+        "抽象的な「所」は「箇所」「点」またはひらがなの「ところ」へ",
+    ),
+    CopyRule("hiragana-kaeru", re.compile(r"(?:書き|置き|言い|作り|組み|入れ|切り|差し|取り|読み|見)かえ(?:る|て|た|ます|られ|ず|ない|よう)"), UNIVERSAL_COPY_REGS, "「書き換える」「置き換える」「切り替える」など一般的な漢字表記へ"),
+    CopyRule("noun-phrase-comma", re.compile(r"(?:あたり|ごと|につき)の、(?:\d+(?:か月|ヶ月|週間|日|年|回|件|人|つ|枚|本)?|[一二三四五六七八九十]+(?:か月|ヶ月|週間|日|年|回|件|人)?)"), UNIVERSAL_COPY_REGS, "短い名詞句内の不要な読点を省く（例：「1人あたりの月間時間」）"),
+    CopyRule("hollow-cliche", re.compile(r"革新的なソリューション|未来を切り拓く|次世代の.{0,12}体験|シームレスな体験"), UNIVERSAL_COPY_REGS, "空虚な宣伝表現を避け、具体的な仕組みや数値で示す"),
+    # --- Tier 2a: guide / business / technical ---
+    CopyRule("ai-tanomu", re.compile(r"(?:AI|チャット|モデル|ボット|ツール|言葉|文章|自然言語)(?:に|で|へ)頼む"), PRO_GUIDE_COPY_REGS, "「AIに指示」「自然言語で指示」「AIに任せる」へ言い換え"),
+    CopyRule("owner-mochinushi", re.compile(r"持ち主"), PRO_GUIDE_COPY_REGS, "「オーナー」「管理担当」「担当者」へ言い換え"),
+    CopyRule("profit-moukeru-chikara", re.compile(r"もうける力"), PRO_GUIDE_COPY_REGS, "「収益力」「利益を生む力」へ言い換え"),
+    # --- Tier 2b: business / technical ---
+    CopyRule("tool-as-dougu", re.compile(r"道具(?!を売る会社|を作る会社|の会社)"), PRO_ONLY_COPY_REGS, "ソフト・製品なら「ツール」「製品」（物理的な器具なら data-copy-allow で許容可）", physical_tool_guard=True),
+    CopyRule("label-as-fuda", re.compile(r"(?:^札$|(?<=[のをにではが])札(?=[をにでがはと、。]|$)|札(?:付け|つけ|分け))"), PRO_ONLY_COPY_REGS, "「ラベル」「タグ」「バッジ」へ言い換え"),
+    CopyRule("certainty-tashikasa", re.compile(r"確かさ"), PRO_ONLY_COPY_REGS, "「確度」「検証状況」「信頼度」へ言い換え"),
+    CopyRule("profit-mouke", re.compile(r"もうけ(?!る力)(?:る|を|が|は|の)"), PRO_ONLY_COPY_REGS, "「収益」「利益」「粗利」へ言い換え"),
+    CopyRule("reply-henji", re.compile(r"(?:客|顧客|お客様|取引先|相手|ユーザー|問い合わせ|問合せ|メール|チャット)(?:への|からの|に)?返事"), PRO_ONLY_COPY_REGS, "「回答」「返信」「応答」へ言い換え"),
+    CopyRule("excessive-hiragana", re.compile(r"(?:(?:^|[\s、。「（(【・はがをにでと])だれ(?:が|も|でも|か|に|の)|くり返し|くりかえし|めざす|めざし|ふだん)"), PRO_ONLY_COPY_REGS, "業務・技術文脈では一般的な漢字表記（誰／繰り返し／目指す／普段）へ"),
+    CopyRule("casual-ending", re.compile(r"やってみよう|みてみよう|してみよう"), PRO_ONLY_COPY_REGS, "「試す」「確認する」「検証する」など文脈に合う表現へ"),
+)
+
+
+def parse_copy_allow(raw: str | list[str] | None) -> set[str]:
+    if not raw:
+        return set()
+    if isinstance(raw, list):
+        return {str(part).strip() for part in raw if str(part).strip()}
+    return {part.strip() for part in str(raw).split(",") if part.strip()}
+
+
+def _is_copy_allowlisted(matched: str, allow_words: set[str]) -> bool:
+    for word in allow_words:
+        if word and (word == matched or word in matched or matched in word):
+            return True
+    return False
+
+
+def check_svg_copy(texts: list[str], register: str, allow_words: set[str]) -> list[dict[str, str]]:
+    """抽出済みの SVG テキスト群から、文脈に照らして不自然な日本語表現候補を検出する。"""
+
+    if register == "off":
+        return []
+    hits: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for text in texts:
+        if not JAPANESE_CHAR_RE.search(text):
+            continue
+        for rule in COPY_RULES:
+            if register not in rule.registers:
+                continue
+            for match in rule.pattern.finditer(text):
+                matched = match.group(0).strip()
+                if not matched or _is_copy_allowlisted(matched, allow_words):
+                    continue
+                if rule.physical_tool_guard and PHYSICAL_TOOL_CONTEXT_RE.search(text):
+                    continue
+                key = (rule.rule_id, matched)
+                if key in seen:
+                    continue
+                seen.add(key)
+                hits.append({"rule": rule.rule_id, "matched": matched, "suggestion": rule.suggestion})
+    return hits
+
 XML_ESCAPES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"}
 
 
@@ -1839,6 +1940,12 @@ class SvgBuilder:
             extra += f' data-figure-type="{esc(self.spec["figure_type"])}"'
         if self.spec.get("audit_profile"):
             extra += f' data-audit-profile="{esc(self.spec["audit_profile"])}"'
+        if self.spec.get("copy_register"):
+            extra += f' data-copy-register="{esc(self.spec["copy_register"])}"'
+        if self.spec.get("copy_allow"):
+            allow_val = ",".join(sorted(parse_copy_allow(self.spec["copy_allow"])))
+            if allow_val:
+                extra += f' data-copy-allow="{esc(allow_val)}"'
         lines: list[str] = [
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {fmt_num(self.width)} {fmt_num(self.height)}" '
             f'role="img" aria-label="{esc(self.aria_label)}" font-family="{UD_FONT}"{extra}>',
@@ -1986,8 +2093,10 @@ def audit_svg_content(
     min_visual_shapes: int | None = None,
     min_font_size: float | None = None,
     max_animations: int | None = None,
+    copy_register: str = "auto",
+    copy_allow: set[str] | None = None,
 ) -> AuditResult:
-    """SVG 文字列を XML・ID・文字過多・枠偏重・不要アニメ・画像リンク観点で決定論監査する。"""
+    """SVG 文字列を XML・ID・文字過多・枠偏重・不要アニメ・画像リンク・日本語文言観点で決定論監査する。"""
 
     cfg = dict(AUDIT_PROFILES.get(profile, AUDIT_PROFILES["icon-rich"]))
     if max_chars is not None:
@@ -2036,10 +2145,22 @@ def audit_svg_content(
 
     vb_x, vb_y, vb_w, vb_h = (vb_nums[0], vb_nums[1], vb_nums[2], vb_nums[3]) if len(vb_nums) == 4 else (0.0, 0.0, 960.0, 440.0)
 
+    root_copy_reg = (root.attrib.get("data-copy-register") or "").strip().lower()
+    if copy_register == "off":
+        eff_copy_register = "off"
+    elif copy_register != "auto":
+        eff_copy_register = copy_register
+    elif root_copy_reg in EXPLICIT_COPY_REGISTERS:
+        eff_copy_register = root_copy_reg
+    else:
+        eff_copy_register = "universal"
+    eff_copy_allow = parse_copy_allow(root.attrib.get("data-copy-allow")) | (copy_allow or set())
+
     ids: dict[str, int] = {}
     ref_ids: set[str] = set()
     tag_counts: dict[str, int] = {}
     text_lengths: list[tuple[str, int]] = []
+    copy_texts: list[str] = []
     long_labels: list[str] = []
     small_fonts: list[float] = []
     emoji_hits: list[str] = []
@@ -2065,10 +2186,16 @@ def audit_svg_content(
         has_complex_tf: bool,
         in_marker: bool,
         in_defs: bool,
+        in_copy_ignore: bool,
     ) -> None:
         nonlocal has_title, has_font_family, marker_paths, image_count, visual_component_bonus, stroked_shapes
         tag = el.tag.split("}")[-1]
         tag_counts[tag] = tag_counts.get(tag, 0) + 1
+
+        ignore_attr = el.attrib.get("data-copy-ignore")
+        now_copy_ignore = in_copy_ignore or (
+            ignore_attr is not None and ignore_attr.strip().lower() not in {"false", "0", "no"}
+        )
 
         if el.attrib.get("data-visual") in ("timeline-bar", "compare-rows"):
             visual_component_bonus += 10
@@ -2081,6 +2208,8 @@ def audit_svg_content(
 
         if tag == "title" and (el.text or "").strip():
             has_title = True
+            if not now_copy_ignore:
+                copy_texts.append(re.sub(r"\s+", " ", (el.text or "")).strip())
         if el.attrib.get("font-family") or (tag == "style" and el.text and "font-family" in el.text):
             has_font_family = True
 
@@ -2148,6 +2277,8 @@ def audit_svg_content(
             full_text = re.sub(r"\s+", " ", "".join(el.itertext())).strip()
             if full_text:
                 text_lengths.append((full_text, len(full_text)))
+                if not now_copy_ignore:
+                    copy_texts.append(full_text)
                 if EMOJI_RE.search(full_text):
                     emoji_hits.append(full_text[:24])
                 fs = cur_fs or 13.0
@@ -2177,9 +2308,9 @@ def audit_svg_content(
                         overflow_hits.append(f"{full_text[:18]} (est [{left:.0f}..{right:.0f}] vs [0..{vb_w:.0f}])")
 
         for child in el:
-            walk(child, cur_fs, cur_ox, cur_oy, cur_complex, now_marker, now_defs)
+            walk(child, cur_fs, cur_ox, cur_oy, cur_complex, now_marker, now_defs, now_copy_ignore)
 
-    walk(root, parse_number(root.attrib.get("font-size")), 0.0, 0.0, False, False, False)
+    walk(root, parse_number(root.attrib.get("font-size")), 0.0, 0.0, False, False, False, False)
 
     # テキスト同士およびテキストとピル・バッジ枠の重なり・過密近接を機械検出
     collision_hits: list[str] = []
@@ -2314,6 +2445,16 @@ def audit_svg_content(
             )
         )
 
+    copy_hits = check_svg_copy(copy_texts, eff_copy_register, eff_copy_allow)
+    if copy_hits:
+        sample = " / ".join(f"「{h['matched']}」（{h['suggestion']}）" for h in copy_hits[:3])
+        warnings.append(
+            AuditIssue(
+                "awkward_copy",
+                f"[{eff_copy_register}] 文脈に合わない・不自然な日本語表現の候補が {len(copy_hits)} 件あります: {sample}。自然な表現へ見直すか、意図的な固有語・引用なら data-copy-allow / data-copy-ignore=\"true\" を指定してください。",
+            )
+        )
+
     score = 100
     score -= len(errors) * 35
     penalties = {
@@ -2329,6 +2470,7 @@ def audit_svg_content(
         "heavy_stroke": 8,
         "missing_a11y": 8,
         "missing_font": 4,
+        "awkward_copy": 8,
     }
     for w in warnings:
         score -= penalties.get(w.code, 5)
@@ -2350,6 +2492,8 @@ def audit_svg_content(
         "heavy_strokes": len(heavy_strokes),
         "figure_type": figure_type,
         "profile": profile,
+        "copy_register": eff_copy_register,
+        "copy_hits": copy_hits,
     }
     return AuditResult(
         file=source_name,
@@ -2385,6 +2529,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
             return m.group(1)
         return args.profile
 
+    cli_copy_allow = parse_copy_allow(args.copy_allow)
     texts = {p: p.read_text(encoding="utf-8-sig", errors="replace") for p in files}
     results = [
         audit_svg_content(
@@ -2398,6 +2543,8 @@ def cmd_audit(args: argparse.Namespace) -> int:
             min_visual_shapes=args.min_visual_shapes,
             min_font_size=args.min_font_size,
             max_animations=eff_max_anim,
+            copy_register=args.copy_register,
+            copy_allow=cli_copy_allow,
         )
         for p in files
     ]
@@ -2412,6 +2559,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
         "warning_files": warning_files,
         "average_score": avg_score,
         "profile": args.profile,
+        "copy_register": args.copy_register,
         "variety": variety,
         "results": [asdict(r) for r in results],
     }
@@ -2776,6 +2924,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--format", choices=["json", "text"], default="text", help="出力形式（既定: text）")
     p_aud.add_argument("--strict", action="store_true", help="警告がある場合も終了コード 1 を返す")
     p_aud.add_argument("--force-profile", action="store_true", help="SVG の data-audit-profile を無視して --profile を全ファイルに使う")
+    p_aud.add_argument(
+        "--copy-register",
+        choices=list(COPY_REGISTERS),
+        default="auto",
+        help="日本語コピーの文脈レジスタ（既定: auto＝SVG の data-copy-register を採用、未指定時は全文脈共通ルールのみ）",
+    )
+    p_aud.add_argument("--copy-allow", help="awkward_copy 検査で許容する固有語（カンマ区切り）")
     p_aud.set_defaults(func=cmd_audit)
 
     # plan-docs

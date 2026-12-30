@@ -50,6 +50,7 @@ node scripts/capture.mjs assets/exemplars/landing.html --query accent=teal
 - [ ] 日本語の見出しやボタンが、1〜2 文字だけ次の行に落ちていない
 - [ ] 数字や ID が途中で折り返していない
 - [ ] 本文の 1 行が長すぎない（40 字前後）
+- [ ] 見出し・ボタン・ラベル・エラー文の語調がワークスペースの文脈（業務／技術／ガイド／クリエイティブ／個人）に合っており、過剰な和語置換や不自然な言い回しが残っていない（[copy-and-tone.md](copy-and-tone.md)）
 
 ### 4. 色
 

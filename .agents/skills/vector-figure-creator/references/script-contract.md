@@ -6,10 +6,10 @@
 
 | 層 | 担当 | 内容 |
 |---|---|---|
-| **層 1：ガード（必ず使う）** | `audit`、`plan-docs`、`preview` | 壊れた SVG、文字の重なりやはみ出し、極小文字、太すぎる線、不要なアニメ、画像リンク切れ、図の型の偏り・連続・未記入を機械で見つける。PNG と一覧シートで目視を助ける |
+| **層 1：ガード（必ず使う）** | `audit`、`plan-docs`、`preview` | 壊れた SVG、文字の重なりやはみ出し、極小文字、太すぎる線、不要なアニメ、画像リンク切れ、図の型の偏り・連続・未記入、不自然な日本語表現（`awkward_copy`）を機械で見つける。PNG と一覧シートで目視を助ける |
 | **層 1：補助（任意）** | `catalog`、`layout`、`render` | 図の型 ID・ピクトグラム素材・配色の照会、座標計算、同じ形の部品を量産するときの定型生成。図をこれらに合わせて曲げない |
-| **層 2：可変境界** | SVG ルート属性、CLI 引数 | `data-figure-type`、`data-audit-profile`、閾値、プレビューの幅・拡大率 |
-| **層 3：判断（AI）** | 自然言語 | 図の計画表、型と文字のモードの選択、構図・配色・線、SVG の執筆、PNG を見た自己レビュー、本文 |
+| **層 2：可変境界** | SVG ルート属性、CLI 引数 | `data-figure-type`、`data-audit-profile`、`data-copy-register`、`data-copy-allow`、`data-copy-ignore`、閾値、プレビューの幅・拡大率 |
+| **層 3：判断（AI）** | 自然言語 | 図の計画表、型・文字モード・文脈レジスタの選択、構図・配色・線、自然な図中コピー、SVG の執筆、PNG を見た自己レビュー、本文 |
 
 Python 3.10 以上、標準ライブラリのみ。Windows / Linux / macOS。`preview` だけはローカルの Chrome / Edge / Chromium を使います。
 
@@ -22,7 +22,8 @@ Python 3.10 以上、標準ライブラリのみ。Windows / Linux / macOS。`pr
      aria-label="図で省いた説明"
      font-family="BIZ UDPGothic, Yu Gothic UI, Meiryo, sans-serif"
      data-figure-type="before-after"
-     data-audit-profile="diagram">
+     data-audit-profile="diagram"
+     data-copy-register="business">
   <title>図のタイトル</title>
   ...
 </svg>
@@ -35,6 +36,8 @@ Python 3.10 以上、標準ライブラリのみ。Windows / Linux / macOS。`pr
 | `font-family` | ○ | UD フォント |
 | `data-figure-type` | ○ | 図の型 ID（`catalog --section archetypes`）。`audit` と `plan-docs` が偏りを数える |
 | `data-audit-profile` | 推奨 | `icon-rich`（絵で見せる）／`diagram`（言葉で組み立てを見せる）／`ui-mock`（画面・スライドのモック）。フォルダ一括の `audit` でもファイルごとに適用される |
+| `data-copy-register` | 推奨 | `business`／`technical`／`guide`／`creative`／`casual`／`off`。文脈に合う日本語表現の監査強さを切り替える（未指定時は全文脈共通ルールのみ） |
+| `data-copy-allow` | 任意 | カンマ区切りの許容語（固有の業務語や物理的な器具など）。悪い例を引用する `<g>` や `<text>` には `data-copy-ignore="true"` を付けられる |
 
 ---
 
@@ -43,11 +46,12 @@ Python 3.10 以上、標準ライブラリのみ。Windows / Linux / macOS。`pr
 ### 1. `audit` — SVG の品質ガード
 
 ```bash
-python vector_figure_tool.py audit --input <svg-file-or-dir> [--profile icon-rich|diagram|ui-mock] [--format text|json] [--strict]
+python vector_figure_tool.py audit --input <svg-file-or-dir> [--profile icon-rich|diagram|ui-mock] [--copy-register auto|business|technical|guide|creative|casual|off] [--copy-allow 語1,語2] [--format text|json] [--strict]
 ```
 
 - ファイルの `data-audit-profile` があればそれを使う（`--force-profile` で `--profile` に統一）。
-- 個別閾値：`--max-chars`、`--max-label-chars`、`--min-visual-ratio`、`--min-visual-shapes`、`--min-font-size`、`--max-animations`、`--allow-motion`、`--exclude`。
+- `--copy-register` は既定 `auto`（SVG の `data-copy-register` を採用し、未指定なら全文脈共通ルール `universal` のみ適用）。明示指定すると対象ファイルにそのレジスタを適用する。
+- 個別閾値：`--max-chars`、`--max-label-chars`、`--min-visual-ratio`、`--min-visual-shapes`、`--min-font-size`、`--max-animations`、`--allow-motion`、`--exclude`、`--copy-allow`。
 
 | プロファイル | 総文字数の目安上限 | 1 ラベルの上限 | 最小文字 | 向いている図 |
 |---|---:|---:|---:|---|
@@ -59,7 +63,7 @@ python vector_figure_tool.py audit --input <svg-file-or-dir> [--profile icon-ric
 
 **警告（原則ゼロにする）**：`text_collision`（文字の重なり・詰まり）、`text_overflow`（はみ出し）、`small_font`、`heavy_stroke`（stroke-width 3 以上の線が多い）、`noisy_animation`、`missing_a11y`、`missing_font`、`unicode_emoji`
 
-**警告（目安。意図があればプロファイルで吸収）**：`too_many_chars`、`long_label`、`box_heavy`、`large_embedded_image`
+**警告（目安。意図があればプロファイルや属性で吸収）**：`too_many_chars`、`long_label`、`box_heavy`、`large_embedded_image`、`awkward_copy`（不自然な日本語表現・レジスタ不整合。物理的な器具や固有語は `data-copy-allow`、悪い例の引用パネルは `data-copy-ignore="true"` で明示）
 
 **フォルダ全体の警告**：`low_variety`（同じ型が全体の 1/3 または 2 枚を超える）、`missing_figure_type`、`unknown_figure_type`
 
@@ -105,7 +109,7 @@ python vector_figure_tool.py render --spec <spec.json> --output <figure.svg> [--
 ```
 
 - 同じ形の部品（アイコン付きノード、凡例、ピルなど）をたくさん並べるときの補助。型や構図をこの部品に合わせる必要はない。
-- spec のルートキー：`width`、`height`、`theme`、`title`、`subtitle`、`aria_label`、`figure_type`（→ `data-figure-type`）、`audit_profile`（→ `data-audit-profile`）、`motion`、`motion_reason`、`palette_overrides`、`defs_svg`、`elements`。
+- spec のルートキー：`width`、`height`、`theme`、`title`、`subtitle`、`aria_label`、`figure_type`（→ `data-figure-type`）、`audit_profile`（→ `data-audit-profile`）、`copy_register`（→ `data-copy-register`）、`copy_allow`（→ `data-copy-allow`）、`motion`、`motion_reason`、`palette_overrides`、`defs_svg`、`elements`。
 - `elements[].type`：`panel`、`ring_track`、`oval_track`、`timeline_bar`、`compare_rows`、`node`、`card`、`icon`、`image`、`flow`、`pill`、`steps`、`bars`、`skeleton`、`axis`、`legend`、`label`、`raw_svg`。
 - 生成後に自動で `audit` を実行し、`--dry-run` で書き込まずに結果を見られる。既存ファイルは `--force` なしでは上書きしない。
 

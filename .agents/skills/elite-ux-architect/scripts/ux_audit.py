@@ -4,7 +4,8 @@
 Runs the mechanical checks that would otherwise be re-derived by hand on every
 UI task: color contrast (WCAG 2.x + APCA Lc), smooth-scroll and reduced-motion
 pairing, in-page navigation wiring, sticky headers, back-to-top affordances,
-touch target sizes, focus visibility, and layout-thrashing animations.
+touch target sizes, focus visibility, layout-thrashing animations, and default
+OS/browser dialogs (also in desktop C#, VB and Python sources).
 
 Standard library only, so it runs on Windows and Linux without installing
 anything. The audit never writes to the scanned tree; --output is the only
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from html.parser import HTMLParser
 import json
 import math
 import re
@@ -28,7 +30,11 @@ SCAN_SUFFIXES = {
     ".css", ".scss", ".sass", ".less",
 }
 
+# Desktop sources are scanned only for native dialogs; the CSS/HTML checks do not apply to them.
+DIALOG_ONLY_SUFFIXES = {".cs", ".vb", ".py"}
+
 SKIP_DIRS = {
+    "bin", "obj",
     "node_modules", ".git", "dist", "build", "out", ".next", ".nuxt",
     "coverage", "__pycache__", ".venv", "venv", ".cache", "vendor",
     ".svelte-kit", ".output", "target",
@@ -49,6 +55,235 @@ WCAG_NON_TEXT = 3.0
 APCA_BODY_TEXT = 75.0
 APCA_LARGE_TEXT = 60.0
 APCA_NON_TEXT = 45.0
+
+COPY_REGISTERS = ("auto", "business", "technical", "guide", "creative", "casual", "off")
+EXPLICIT_COPY_REGISTERS = {"business", "technical", "guide", "creative", "casual", "off"}
+JAPANESE_CHAR_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
+PHYSICAL_TOOL_CONTEXT_RE = re.compile(
+    r"治具|工具|器具|調理|料理|大工|工作|掃除|園芸|キャンプ|スポーツ|楽器|文具|画材|物理|キッチン|台所|農具|道具箱|手道具"
+)
+TEST_FILE_RE = re.compile(r"(?:^|/)(?:__tests__|tests?)/|\.(?:test|spec)\.[^./]+$", re.IGNORECASE)
+HTML_VOID_TAGS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+}
+COPY_SKIP_TAGS = {"script", "style", "code", "pre", "noscript"}
+COPY_ATTRS = ("placeholder", "aria-label", "title", "alt")
+UNIVERSAL_COPY_REGS = frozenset({"universal", "business", "technical", "guide", "creative", "casual"})
+PRO_GUIDE_COPY_REGS = frozenset({"business", "technical", "guide"})
+PRO_ONLY_COPY_REGS = frozenset({"business", "technical"})
+
+
+def configure_stdio() -> None:
+    """Ensure UTF-8 output on Windows consoles when reporting Japanese copy findings."""
+
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
+
+
+@dataclass(frozen=True)
+class CopyRule:
+    """One deterministic Japanese phrasing or register rule."""
+
+    rule_id: str
+    pattern: re.Pattern[str]
+    registers: frozenset[str]
+    reason: str
+    suggestion: str
+    physical_tool_guard: bool = False
+    button_only: bool = False
+
+
+COPY_RULES: tuple[CopyRule, ...] = (
+    # --- Tier 1: context-independent awkward Japanese / AI-isms ---
+    CopyRule(
+        "ai-decrease",
+        re.compile(r"AIの減り方"),
+        UNIVERSAL_COPY_REGS,
+        "「AI自体が減る」とも読める曖昧な言い回しです",
+        "「AIによる削減率」「AI導入による削減効果」など主語と対象を明確にしてください",
+    ),
+    CopyRule(
+        "vague-decrease",
+        re.compile(r"そこで減る"),
+        UNIVERSAL_COPY_REGS,
+        "指示語が曖昧で何が削減されるか伝わりにくい表現です",
+        "「作業削減率」「この工程の削減率」など対象を明示してください",
+    ),
+    CopyRule(
+        "input-answer",
+        re.compile(r"(?:人数|金額|外注費|単価|時間|工数|件数|割合|数値|数字|価格|予算|費用|条件)を答える"),
+        UNIVERSAL_COPY_REGS,
+        "フォームや数値入力に対して動詞「答える」の結びつきが不自然です",
+        "「〜を入力する」「〜を指定する」へ言い換えてください",
+    ),
+    CopyRule(
+        "number-place",
+        re.compile(r"(?:数字|数値|単価|割合|上限|下限|値)を置く"),
+        UNIVERSAL_COPY_REGS,
+        "数値入力・設定に対して「置く」の結びつきが不自然です",
+        "「〜を設定する」「〜を入力する」へ言い換えてください",
+    ),
+    CopyRule(
+        "feature-add",
+        re.compile(r"足す機能|機能を足すと|機能を足す"),
+        UNIVERSAL_COPY_REGS,
+        "機能追加の表現として不自然な和語化になっています",
+        "「追加機能」「機能追加後」「機能を追加する」へ言い換えてください",
+    ),
+    CopyRule(
+        "vendor-dougu",
+        re.compile(r"道具を売る会社|道具を作る会社|道具の会社"),
+        UNIVERSAL_COPY_REGS,
+        "ソフトウェアや製品の提供元を指す語として不自然な和語置換です",
+        "「ベンダー」「ツール提供元」「メーカー」「開発会社」など定着した語を使ってください",
+    ),
+    CopyRule(
+        "print-suru",
+        re.compile(r"(?:試作|立体|部品|モデル)を刷る"),
+        UNIVERSAL_COPY_REGS,
+        "3D 出力・造形に紙印刷の動詞「刷る」を当てた不自然な表現です",
+        "「試作を出力する」「3Dプリントする」「試作品を造形する」へ言い換えてください",
+    ),
+    CopyRule(
+        "ui-deru",
+        re.compile(r"開くと出る|押すと出る|文で出ます|数字で出ます|表で出ます"),
+        UNIVERSAL_COPY_REGS,
+        "UI 操作の結果を表す言い回しとして稚拙・曖昧です",
+        "「展開して表示」「クリックで表示」「文章で表示」「数値で表示」へ言い換えてください",
+    ),
+    CopyRule(
+        "lead-time-watasu",
+        re.compile(r"渡すまで(?:の時間|の日数|にかかる)"),
+        UNIVERSAL_COPY_REGS,
+        "業務・工程の所要期間を表す表現として曖昧です",
+        "「完了までの時間」「納品までの日数」「リードタイム」へ言い換えてください",
+    ),
+    CopyRule(
+        "collision-butsukaru",
+        re.compile(r"ぶつかる(?:所|ところ|場所)"),
+        UNIVERSAL_COPY_REGS,
+        "設計・業務 UI で干渉・競合を指すには口語的すぎる表現です",
+        "「干渉箇所」「衝突箇所」「競合する箇所」へ言い換えてください",
+    ),
+    CopyRule(
+        "abstract-tokoro",
+        re.compile(
+            r"(?:変わった|変わる|分からない|わからない|ねらう|狙う|空いている|空いた|困っている|困った|"
+            r"つまずく|重なる|違う|異なる|大事な|重要な|良い|いい|悪い|気になる|見直す|直す|変える|"
+            r"削る|減る|増える|残る|詰まる|迷う|足りない|欠けている|抜けている)所"
+        ),
+        UNIVERSAL_COPY_REGS,
+        "物理的な場所ではない抽象概念に漢字「所」を使っています",
+        "「点」「箇所」またはひらがなの「ところ」へ言い換えてください",
+    ),
+    CopyRule(
+        "hiragana-kaeru",
+        re.compile(r"(?:書き|置き|言い|作り|組み|入れ|切り|差し|取り|読み|見)かえ(?:る|て|た|ます|られ|ず|ない|よう)"),
+        UNIVERSAL_COPY_REGS,
+        "複合動詞の後ろをひらがなにした混ぜ書きになっています",
+        "「書き換える」「置き換える」「切り替える」など一般的な漢字表記に揃えてください",
+    ),
+    CopyRule(
+        "noun-phrase-comma",
+        re.compile(r"(?:あたり|ごと|につき)の、(?:\d+(?:か月|ヶ月|週間|日|年|回|件|人|つ|枚|本)?|[一二三四五六七八九十]+(?:か月|ヶ月|週間|日|年|回|件|人)?)"),
+        UNIVERSAL_COPY_REGS,
+        "短い名詞句の中に不要な読点が入っています",
+        "読点を省いて自然な名詞句にしてください（例：「1人あたりの月間時間」）",
+    ),
+    CopyRule(
+        "hollow-cliche",
+        re.compile(r"革新的なソリューション|未来を切り拓く|次世代の.{0,12}体験|シームレスな体験"),
+        UNIVERSAL_COPY_REGS,
+        "利用者に起きる結果が伝わらない定型的な宣伝表現です",
+        "具体的な行動・数値・機能名で書いてください（例：「図面検索を 4.5 分へ短縮」）",
+    ),
+    # --- Tier 2a: guide + business + technical ---
+    CopyRule(
+        "button-yameru",
+        re.compile(r"^やめる$"),
+        PRO_GUIDE_COPY_REGS,
+        "ダイアログやフォームの操作ボタンとして「やめる」は不自然です",
+        "「キャンセル」「閉じる」「中止する」など一般的な UI ラベルを使ってください",
+        button_only=True,
+    ),
+    CopyRule(
+        "ai-tanomu",
+        re.compile(r"(?:AI|チャット|モデル|ボット|ツール|言葉|文章|自然言語)(?:に|で|へ)頼む"),
+        PRO_GUIDE_COPY_REGS,
+        "AI への操作表現として「頼む」は口語的で曖昧です",
+        "「AIに指示する」「自然言語で指示する」「AIに任せる」へ言い換えてください",
+    ),
+    CopyRule(
+        "owner-mochinushi",
+        re.compile(r"持ち主"),
+        PRO_GUIDE_COPY_REGS,
+        "データ・機能・業務の責任者を指す語として不自然な和語置換です",
+        "「オーナー」「管理担当」「担当者」へ言い換えてください",
+    ),
+    CopyRule(
+        "profit-moukeru-chikara",
+        re.compile(r"もうける力"),
+        PRO_GUIDE_COPY_REGS,
+        "収益性を指す表現として口語的すぎる言い換えです",
+        "「収益力」「利益を生む力」へ言い換えてください",
+    ),
+    # --- Tier 2b: business + technical only ---
+    CopyRule(
+        "tool-as-dougu",
+        re.compile(r"道具(?!を売る会社|を作る会社|の会社)"),
+        PRO_ONLY_COPY_REGS,
+        "業務・技術文脈でソフトウェアや機能を「道具」と言い換えている可能性があります",
+        "ソフトや機能なら「ツール」「製品」「ソフト」へ言い換えてください（物理的な器具なら data-copy-allow / --copy-allow で許容可）",
+        physical_tool_guard=True,
+    ),
+    CopyRule(
+        "label-as-fuda",
+        re.compile(r"(?:^札$|(?<=[のをにではが])札(?=[をにでがはと、。]|$)|札(?:付け|つけ|分け))"),
+        PRO_ONLY_COPY_REGS,
+        "UI の分類・表示要素を「札」と不自然に和語化している可能性があります",
+        "「ラベル」「タグ」「バッジ」へ言い換えてください",
+    ),
+    CopyRule(
+        "certainty-tashikasa",
+        re.compile(r"確かさ"),
+        PRO_ONLY_COPY_REGS,
+        "業務・技術画面の指標・列見出しとして「確かさ」は曖昧です",
+        "「確度」「検証状況」「信頼度」へ言い換えてください",
+    ),
+    CopyRule(
+        "profit-mouke",
+        re.compile(r"もうけ(?!る力)(?:る|を|が|は|の)"),
+        PRO_ONLY_COPY_REGS,
+        "業務・経営文脈では「もうけ」はくだけすぎた表現です",
+        "「収益」「利益」「粗利」へ言い換えてください",
+    ),
+    CopyRule(
+        "reply-henji",
+        re.compile(r"(?:客|顧客|お客様|取引先|相手|ユーザー|問い合わせ|問合せ|メール|チャット)(?:への|からの|に)?返事"),
+        PRO_ONLY_COPY_REGS,
+        "社外・顧客対応の文脈では「返事」は口語的すぎます",
+        "「回答」「返信」「応答」へ言い換えてください",
+    ),
+    CopyRule(
+        "excessive-hiragana",
+        re.compile(r"(?:(?:^|[\s、。「（(【・はがをにでと])だれ(?:が|も|でも|か|に|の)|くり返し|くりかえし|めざす|めざし|ふだん)"),
+        PRO_ONLY_COPY_REGS,
+        "業務・技術文脈に対してひらがな表記が多く幼い印象になります",
+        "一般的な漢字表記（誰／繰り返し／目指す／普段）に揃えてください",
+    ),
+    CopyRule(
+        "casual-ending",
+        re.compile(r"やってみよう|みてみよう|してみよう"),
+        PRO_ONLY_COPY_REGS,
+        "業務・技術 UI に対して語りかけ調が強すぎます",
+        "「試す」「確認する」「実行する」など文脈に合う簡潔な表現へ調整してください",
+    ),
+)
 
 
 @dataclass
@@ -78,6 +313,7 @@ class ScanContext:
     """Whole-tree signals that only make sense after every file is read."""
 
     files_scanned: int = 0
+    dialog_only_files: int = 0
     anchor_targets: set[str] = field(default_factory=set)
     hash_links: list[tuple[str, int, str]] = field(default_factory=list)
     has_smooth_scroll: bool = False
@@ -92,6 +328,9 @@ class ScanContext:
     has_scroll_spy: bool = False
     has_transition_or_animation: bool = False
     has_multi_section_page: bool = False
+    copy_register: str = "universal"
+    copy_registers_seen: set[str] = field(default_factory=set)
+    project_copy_allow: set[str] = field(default_factory=set)
 
 
 # ---------------------------------------------------------------------------
@@ -454,14 +693,14 @@ def iter_files(root: Path, extra_skip: set[str]) -> list[Path]:
     """Collect scannable files, skipping build output and vendor trees."""
 
     if root.is_file():
-        return [root] if root.suffix.lower() in SCAN_SUFFIXES else []
+        return [root] if root.suffix.lower() in SCAN_SUFFIXES | DIALOG_ONLY_SUFFIXES else []
 
     skip = SKIP_DIRS | extra_skip
     found: list[Path] = []
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
-        if path.suffix.lower() not in SCAN_SUFFIXES:
+        if path.suffix.lower() not in SCAN_SUFFIXES | DIALOG_ONLY_SUFFIXES:
             continue
         if any(part in skip for part in path.parts):
             continue
@@ -791,7 +1030,313 @@ def check_disabled_active_conflict(text: str, name: str, findings: list[Finding]
             )
 
 
-def scan_file(path: Path, root: Path, ctx: ScanContext, findings: list[Finding]) -> None:
+# alert("x") / window.confirm("x"), but not obj.confirm(...) or "function confirm(".
+WEB_DIALOG_RE = re.compile(
+    r"(?<![\w$.])(?:(?:window|globalThis|self)\s*\.\s*)?(alert|confirm|prompt)\s*\((?=\s*[^)\s])"
+)
+# A file that defines or imports its own alert/confirm/prompt is not calling the browser's.
+WEB_DIALOG_LOCAL_RE = re.compile(
+    r"(?:function|const|let|var)\s+(alert|confirm|prompt)\b"
+    r"|import\s*\{[^}]*\b(alert|confirm|prompt)\b[^}]*\}"
+    r"|(?:const|let|var)\s*\{[^}]*\b(alert|confirm|prompt)\b[^}]*\}\s*="
+)
+NATIVE_DIALOG_RES = {
+    ".cs": re.compile(r"(?<![\w.])((?:System\.Windows\.(?:Forms\.)?)?MessageBox\.Show(?:Async)?)\s*\("),
+    ".vb": re.compile(r"(?<![\w.])(MessageBox\.Show|MsgBox)\s*\(", re.IGNORECASE),
+    ".py": re.compile(r"\b(messagebox\.(?:show\w+|ask\w+))\s*\("),
+}
+ELECTRON_DIALOG_RE = re.compile(r"\b(dialog\.show(?:MessageBox|ErrorBox)(?:Sync)?)\s*\(")
+ALLOW_NATIVE_DIALOG = "ux-audit: allow-native-dialog"
+COMMENT_LINE_RE = re.compile(r"^\s*(?://|\*|/\*|#|<!--|')")
+
+
+def check_native_dialog(text: str, name: str, suffix: str, findings: list[Finding]) -> None:
+    """Flag OS/browser default dialogs, which ignore the app's visual design."""
+
+    lines = text.splitlines()
+    if suffix in NATIVE_DIALOG_RES:
+        patterns = [NATIVE_DIALOG_RES[suffix]]
+        local_names: set[str] = set()
+    else:
+        patterns = [WEB_DIALOG_RE, ELECTRON_DIALOG_RE]
+        local_names = {n for groups in WEB_DIALOG_LOCAL_RE.findall(text) for n in groups if n}
+
+    for index, line in enumerate(lines):
+        if COMMENT_LINE_RE.match(line):
+            continue
+        for pattern in patterns:
+            for match in pattern.finditer(line):
+                called = match.group(1)
+                qualified = "." in match.group(0).split("(")[0]
+                if called in local_names and not qualified:
+                    continue
+                if any(ALLOW_NATIVE_DIALOG in near for near in lines[max(0, index - 3): index + 1]):
+                    continue
+                findings.append(
+                    Finding(
+                        "warning",
+                        "native-dialog",
+                        name,
+                        index + 1,
+                        f"{called}() shows the default OS/browser dialog, which breaks the app's visual design",
+                        "Use an in-app dialog (see references/dialog-and-popup.md). If it must stay, add a "
+                        f"'{ALLOW_NATIVE_DIALOG}' comment with the reason",
+                    )
+                )
+
+
+# ---------------------------------------------------------------------------
+# Japanese copy & register extraction / checks
+# ---------------------------------------------------------------------------
+
+JS_TOKEN_RE = re.compile(
+    r"""
+    (?P<block_comment>/\*[\s\S]*?\*/)
+    |(?P<line_comment>//[^\n]*)
+    |(?P<dquote>"(?:\\.|[^"\\\n])*")
+    |(?P<squote>'(?:\\.|[^'\\\n])*')
+    |(?P<template>`(?:\\.|[^`\\])*`)
+    """,
+    re.VERBOSE,
+)
+TEMPLATE_EXPR_RE = re.compile(r"\$\{[^{}]*\}")
+INLINE_BUTTON_RE = re.compile(r"<button\b[^>]*>([^<]+)</button>", re.IGNORECASE)
+HTML_TAG_STRIP_RE = re.compile(r"<[^>]+>")
+JSX_TEXT_RE = re.compile(r">([^<>{}]+)<")
+
+
+def _parse_allow_list(raw: str | None) -> set[str]:
+    if not raw:
+        return set()
+    return {part.strip() for part in raw.split(",") if part.strip()}
+
+
+class _CopyMarkupExtractor(HTMLParser):
+    """Extract visible Japanese UI copy and data-copy-* metadata with exact line numbers."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.register: str | None = None
+        self.allow_words: set[str] = set()
+        self.segments: list[tuple[int, str, bool]] = []
+        self._stack: list[tuple[str, bool]] = []
+        self._ignore_depth: int = 0
+        self._button_stack: list[tuple[int, list[str]]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        line_no = self.getpos()[0]
+
+        if tag_l in {"html", "body", "main", "svg"}:
+            reg = attr_map.get("data-copy-register", "").strip().lower()
+            if reg in EXPLICIT_COPY_REGISTERS and self.register is None:
+                self.register = reg
+            allow_attr = attr_map.get("data-copy-allow", "")
+            if allow_attr:
+                self.allow_words |= _parse_allow_list(allow_attr)
+
+        ignore_attr = attr_map.get("data-copy-ignore")
+        should_ignore = tag_l in COPY_SKIP_TAGS or (
+            ignore_attr is not None and ignore_attr.strip().lower() not in {"false", "0", "no"}
+        )
+
+        if self._ignore_depth == 0 and not should_ignore:
+            for attr_name in COPY_ATTRS:
+                val = attr_map.get(attr_name, "").strip()
+                if val and JAPANESE_CHAR_RE.search(val):
+                    self.segments.append((line_no, val, False))
+
+        if tag_l not in HTML_VOID_TAGS:
+            self._stack.append((tag_l, should_ignore))
+            if should_ignore:
+                self._ignore_depth += 1
+            if tag_l == "button" and self._ignore_depth == 0:
+                self._button_stack.append((line_no, []))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        line_no = self.getpos()[0]
+        ignore_attr = attr_map.get("data-copy-ignore")
+        should_ignore = tag_l in COPY_SKIP_TAGS or (
+            ignore_attr is not None and ignore_attr.strip().lower() not in {"false", "0", "no"}
+        )
+        if self._ignore_depth == 0 and not should_ignore:
+            for attr_name in COPY_ATTRS:
+                val = attr_map.get(attr_name, "").strip()
+                if val and JAPANESE_CHAR_RE.search(val):
+                    self.segments.append((line_no, val, False))
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_l = tag.lower()
+        if tag_l == "button" and self._button_stack and self._ignore_depth == 0:
+            btn_line, chunks = self._button_stack.pop()
+            label = re.sub(r"\s+", " ", "".join(chunks)).strip()
+            if label and JAPANESE_CHAR_RE.search(label):
+                self.segments.append((btn_line, label, True))
+        for idx in range(len(self._stack) - 1, -1, -1):
+            stacked_tag, pushed_ignore = self._stack[idx]
+            if stacked_tag == tag_l:
+                for _, ign in self._stack[idx:]:
+                    if ign:
+                        self._ignore_depth = max(0, self._ignore_depth - 1)
+                del self._stack[idx:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        if self._ignore_depth > 0:
+            return
+        if self._button_stack:
+            self._button_stack[-1][1].append(data)
+        if not JAPANESE_CHAR_RE.search(data):
+            return
+        start_line = self.getpos()[0]
+        for offset, part in enumerate(data.splitlines()):
+            cleaned = part.strip()
+            if cleaned and JAPANESE_CHAR_RE.search(cleaned):
+                self.segments.append((start_line + offset, cleaned, False))
+
+
+def extract_markup_copy(text: str) -> tuple[str | None, set[str], list[tuple[int, str, bool]]]:
+    parser = _CopyMarkupExtractor()
+    try:
+        parser.feed(text)
+        parser.close()
+    except Exception:
+        return None, set(), []
+    return parser.register, parser.allow_words, parser.segments
+
+
+def _strip_template_expressions(body: str) -> str:
+    """Replace ${...} expressions with matching newlines so line numbers stay accurate."""
+
+    def repl(match: re.Match[str]) -> str:
+        return "\n" * match.group(0).count("\n")
+
+    prev = None
+    cur = body
+    while prev != cur:
+        prev = cur
+        cur = TEMPLATE_EXPR_RE.sub(repl, cur)
+    return cur
+
+
+def extract_script_copy(text: str, is_jsx: bool) -> list[tuple[int, str, bool]]:
+    """Extract Japanese UI strings from JS/TS/JSX/TSX while ignoring developer comments."""
+
+    segments: list[tuple[int, str, bool]] = []
+    blanked_parts: list[str] = []
+    cursor = 0
+
+    for match in JS_TOKEN_RE.finditer(text):
+        start, end = match.span()
+        if is_jsx:
+            blanked_parts.append(text[cursor:start])
+            blanked_parts.append("\n" * match.group(0).count("\n"))
+        cursor = end
+
+        kind = match.lastgroup
+        if kind in {"block_comment", "line_comment"}:
+            continue
+        raw_val = match.group(0)[1:-1]
+        if not JAPANESE_CHAR_RE.search(raw_val):
+            continue
+        base_line = text[:start].count("\n") + 1
+        if kind == "template":
+            stripped = _strip_template_expressions(raw_val)
+            for btn in INLINE_BUTTON_RE.finditer(stripped):
+                btn_txt = re.sub(r"\s+", " ", btn.group(1)).strip()
+                if btn_txt and JAPANESE_CHAR_RE.search(btn_txt):
+                    btn_line = base_line + stripped[: btn.start()].count("\n")
+                    segments.append((btn_line, btn_txt, True))
+            plain = HTML_TAG_STRIP_RE.sub(" ", stripped)
+            for offset, part in enumerate(plain.splitlines()):
+                cleaned = re.sub(r"\s+", " ", part).strip()
+                if cleaned and JAPANESE_CHAR_RE.search(cleaned):
+                    segments.append((base_line + offset, cleaned, False))
+        else:
+            cleaned = raw_val.strip()
+            if cleaned:
+                segments.append((base_line, cleaned, False))
+
+    if is_jsx:
+        blanked_parts.append(text[cursor:])
+        jsx_view = "".join(blanked_parts)
+        for match in JSX_TEXT_RE.finditer(jsx_view):
+            chunk = match.group(1)
+            if not JAPANESE_CHAR_RE.search(chunk):
+                continue
+            base_line = jsx_view[: match.start(1)].count("\n") + 1
+            for offset, part in enumerate(chunk.splitlines()):
+                cleaned = part.strip()
+                if cleaned and JAPANESE_CHAR_RE.search(cleaned):
+                    segments.append((base_line + offset, cleaned, False))
+    return segments
+
+
+def _is_allowlisted(matched: str, allow_words: set[str]) -> bool:
+    for word in allow_words:
+        if word and (word == matched or word in matched or matched in word):
+            return True
+    return False
+
+
+def check_copy_naturalness(
+    segments: list[tuple[int, str, bool]],
+    name: str,
+    register: str,
+    allow_words: set[str],
+    findings: list[Finding],
+) -> None:
+    """Detect awkward Japanese phrasing and register mismatches in extracted UI copy."""
+
+    if register == "off":
+        return
+
+    seen: set[tuple[int, str, str]] = set()
+    for line_no, text, is_button in segments:
+        if not JAPANESE_CHAR_RE.search(text):
+            continue
+        for rule in COPY_RULES:
+            if register not in rule.registers:
+                continue
+            if rule.button_only and not is_button:
+                continue
+            if not rule.button_only and is_button:
+                # Non-button rules are already evaluated on the inner text segment.
+                continue
+            for match in rule.pattern.finditer(text):
+                matched = match.group(0).strip()
+                if not matched or _is_allowlisted(matched, allow_words):
+                    continue
+                if rule.physical_tool_guard and PHYSICAL_TOOL_CONTEXT_RE.search(text):
+                    continue
+                dedup_key = (line_no, rule.rule_id, matched)
+                if dedup_key in seen:
+                    continue
+                seen.add(dedup_key)
+                findings.append(
+                    Finding(
+                        "warning",
+                        "copy-naturalness",
+                        name,
+                        line_no,
+                        f"[{register}] 不自然な言い回しの候補「{matched}」: {rule.reason}",
+                        rule.suggestion,
+                    )
+                )
+
+
+def scan_file(
+    path: Path,
+    root: Path,
+    ctx: ScanContext,
+    findings: list[Finding],
+    cli_copy_register: str = "auto",
+    project_copy_register: str = "universal",
+    cli_copy_allow: set[str] | None = None,
+) -> None:
     """Run every per-file check and accumulate whole-tree signals."""
 
     text = read_text(path)
@@ -800,6 +1345,12 @@ def scan_file(path: Path, root: Path, ctx: ScanContext, findings: list[Finding])
     ctx.files_scanned += 1
     name = rel(path, root)
     suffix = path.suffix.lower()
+
+    if suffix not in {".css", ".scss", ".sass", ".less"}:
+        check_native_dialog(text, name, suffix, findings)
+    if suffix in DIALOG_ONLY_SUFFIXES:
+        ctx.dialog_only_files += 1
+        return
 
     for match in ANCHOR_ID_RE.finditer(text):
         ctx.anchor_targets.add(match.group(1))
@@ -847,9 +1398,30 @@ def scan_file(path: Path, root: Path, ctx: ScanContext, findings: list[Finding])
     if suffix in {".html", ".htm", ".vue", ".svelte", ".astro", ".jsx", ".tsx"}:
         check_disabled_active_conflict(text, name, findings)
 
+    if cli_copy_register != "off" and not TEST_FILE_RE.search(name):
+        allow_words = set(ctx.project_copy_allow) | (cli_copy_allow or set())
+        if suffix in {".html", ".htm", ".vue", ".svelte", ".astro"}:
+            file_reg, file_allow, segments = extract_markup_copy(text)
+            allow_words |= file_allow
+            eff_reg = (
+                cli_copy_register
+                if cli_copy_register != "auto"
+                else (file_reg or project_copy_register)
+            )
+            ctx.copy_registers_seen.add(eff_reg)
+            check_copy_naturalness(segments, name, eff_reg, allow_words, findings)
+        elif suffix in {".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs"}:
+            eff_reg = cli_copy_register if cli_copy_register != "auto" else project_copy_register
+            ctx.copy_registers_seen.add(eff_reg)
+            segments = extract_script_copy(text, is_jsx=(suffix in {".jsx", ".tsx"}))
+            check_copy_naturalness(segments, name, eff_reg, allow_words, findings)
+
 
 def check_project_level(ctx: ScanContext, findings: list[Finding]) -> None:
     """Checks that only make sense once the whole tree has been read."""
+
+    if ctx.files_scanned == ctx.dialog_only_files:
+        return
 
     known = ctx.anchor_targets
     seen: set[tuple[str, str]] = set()
@@ -990,7 +1562,7 @@ def sort_findings(findings: list[Finding]) -> list[Finding]:
 
 def render_text(findings: list[Finding], ctx: ScanContext, counts: dict[str, int]) -> str:
     lines = [
-        f"Scanned {ctx.files_scanned} file(s)",
+        f"Scanned {ctx.files_scanned} file(s) (copy-register: {ctx.copy_register})",
         f"Findings: {counts['error']} error, {counts['warning']} warning, {counts['info']} info",
         "",
     ]
@@ -1028,7 +1600,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
     if not files:
         print(f"Error: no scannable files under {root}", file=sys.stderr)
         print(
-            "Expected one of: " + ", ".join(sorted(SCAN_SUFFIXES)),
+            "Expected one of: " + ", ".join(sorted(SCAN_SUFFIXES | DIALOG_ONLY_SUFFIXES)),
             file=sys.stderr,
         )
         return 1
@@ -1036,8 +1608,50 @@ def cmd_audit(args: argparse.Namespace) -> int:
     ctx = ScanContext()
     findings: list[Finding] = []
     base = root if root.is_dir() else root.parent
+    cli_copy_register = getattr(args, "copy_register", "auto")
+    cli_copy_allow = _parse_allow_list(getattr(args, "copy_allow", None))
+
+    # Pre-scan markup root metadata so JS/TS/JSX/TSX files inherit HTML data-copy-register.
+    detected_regs: set[str] = set()
+    if cli_copy_register != "off":
+        for path in files:
+            if path.suffix.lower() in {".html", ".htm", ".vue", ".svelte", ".astro"}:
+                raw = read_text(path)
+                if raw is None:
+                    continue
+                reg, allow, _ = extract_markup_copy(raw)
+                if reg:
+                    detected_regs.add(reg)
+                ctx.project_copy_allow |= allow
+
+    if cli_copy_register != "auto":
+        project_copy_register = cli_copy_register
+    elif len(detected_regs) == 1:
+        project_copy_register = next(iter(detected_regs))
+    else:
+        project_copy_register = "universal"
+
     for path in files:
-        scan_file(path, base, ctx, findings)
+        scan_file(
+            path,
+            base,
+            ctx,
+            findings,
+            cli_copy_register=cli_copy_register,
+            project_copy_register=project_copy_register,
+            cli_copy_allow=cli_copy_allow,
+        )
+    if cli_copy_register == "off":
+        ctx.copy_register = "off"
+    elif cli_copy_register != "auto":
+        ctx.copy_register = cli_copy_register
+    elif len(ctx.copy_registers_seen) == 1:
+        ctx.copy_register = next(iter(ctx.copy_registers_seen))
+    elif ctx.copy_registers_seen:
+        ctx.copy_register = ",".join(sorted(ctx.copy_registers_seen))
+    else:
+        ctx.copy_register = project_copy_register
+
     check_project_level(ctx, findings)
 
     only = {c.strip() for c in (args.only or "").split(",") if c.strip()}
@@ -1064,6 +1678,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
                     "focus_visible": ctx.has_focus_visible,
                     "skip_link": ctx.has_skip_link,
                     "scroll_spy": ctx.has_scroll_spy,
+                    "copy_register": ctx.copy_register,
                 },
                 "findings": [f.as_row() for f in findings],
             },
@@ -1379,6 +1994,16 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["error", "warning", "info"],
         help="Exit with code 2 when findings at or above this severity exist",
     )
+    audit.add_argument(
+        "--copy-register",
+        choices=list(COPY_REGISTERS),
+        default="auto",
+        help="Japanese copy register: auto (use HTML data-copy-register or universal rules), business, technical, guide, creative, casual, off",
+    )
+    audit.add_argument(
+        "--copy-allow",
+        help="Comma-separated Japanese terms allowed in copy-naturalness checks (e.g. physical tools or domain jargon)",
+    )
     audit.add_argument("--dry-run", action="store_true", help="Do not write --output")
     audit.set_defaults(func=cmd_audit)
 
@@ -1408,6 +2033,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_stdio()
     args = build_parser().parse_args(argv)
     return args.func(args)
 
