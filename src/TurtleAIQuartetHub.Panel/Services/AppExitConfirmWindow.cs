@@ -255,17 +255,34 @@ internal sealed class AppExitConfirmWindow : Window
             CornerRadius = new CornerRadius(12),
             Child = cardStack
         };
+        // DragMove は押しただけで呼ぶと、動かすまで UI スレッドを最大 0.5 秒止め、パネルの光の周回や点滅も固まる
+        // （CaptionDragStarter と同じ Windows の待ち）。ドラッグとみなす距離を動いてから呼ぶ。
+        Point? dragPressPoint = null;
         cardBorder.MouseLeftButtonDown += (_, e) =>
+            dragPressPoint = IsInsideButton(e.OriginalSource as DependencyObject) ? null : e.GetPosition(this);
+        cardBorder.MouseLeftButtonUp += (_, _) => dragPressPoint = null;
+        cardBorder.MouseMove += (_, e) =>
         {
-            if (e.ButtonState == MouseButtonState.Pressed && !IsInsideButton(e.OriginalSource as DependencyObject))
+            if (dragPressPoint is not { } pressPoint || e.LeftButton != MouseButtonState.Pressed)
             {
-                try
-                {
-                    DragMove();
-                }
-                catch (InvalidOperationException)
-                {
-                }
+                dragPressPoint = null;
+                return;
+            }
+
+            var moved = e.GetPosition(this) - pressPoint;
+            if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance
+                && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance)
+            {
+                return;
+            }
+
+            dragPressPoint = null;
+            try
+            {
+                DragMove();
+            }
+            catch (InvalidOperationException)
+            {
             }
         };
 

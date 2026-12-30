@@ -7,7 +7,11 @@ namespace TurtleAIQuartetHub.Panel.Services;
 
 public static class TaskbarJumpListService
 {
-    private static string? _lastSignature;
+    // Windows への反映は 1 回 30ms 以上かかる。UI スレッドで行うと、カードを押してフォーカスが変わるたびに
+    // 作業中の光の周回や完了の点滅が数コマ止まるため、専用スレッドで反映する。
+    private static readonly object ApplyGate = new();
+    private static volatile string? _lastSignature;
+    private static int _latestRequest;
     private static string? _cachedAppPath;
 
     public static void Update(
@@ -126,9 +130,10 @@ public static class TaskbarJumpListService
             });
         }
 
-        Apply(jumpList, signature);
+        ApplyInBackground(jumpList, signature);
     }
 
+    /// <summary>終了時に呼ぶ。プロセスが終わる前に確実に反映するため、終わるまで待つ。</summary>
     public static void SetInactiveMenu()
     {
         var appPath = GetCurrentAppPath();
@@ -154,7 +159,8 @@ public static class TaskbarJumpListService
             CustomCategory = "起動"
         });
 
-        Apply(jumpList, signature);
+        _lastSignature = signature;
+        Apply(jumpList, Interlocked.Increment(ref _latestRequest));
     }
 
     private static JumpList CreateBaseJumpList()
@@ -183,22 +189,41 @@ public static class TaskbarJumpListService
         return _cachedAppPath;
     }
 
-    private static void Apply(JumpList jumpList, string signature)
+    private static void ApplyInBackground(JumpList jumpList, string signature)
     {
-        if (Application.Current is null)
+        _lastSignature = signature;
+        var request = Interlocked.Increment(ref _latestRequest);
+        var thread = new Thread(() => Apply(jumpList, request))
         {
-            return;
-        }
+            IsBackground = true,
+            Name = "TaskbarJumpList"
+        };
+        // JumpList.Apply は STA スレッドでしか動かない。
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
 
-        try
+    // JumpList.SetJumpList は内部でも反映するため、続けて Apply を呼ぶと二重になる。Apply だけを使う。
+    private static void Apply(JumpList jumpList, int request)
+    {
+        lock (ApplyGate)
         {
-            JumpList.SetJumpList(Application.Current, jumpList);
-            jumpList.Apply();
-            _lastSignature = signature;
-        }
-        catch (Exception ex)
-        {
-            DiagnosticLog.Write(ex);
+            // 待っている間に新しい内容が来ていたら、古い内容で上書きしない。
+            if (request != Volatile.Read(ref _latestRequest))
+            {
+                return;
+            }
+
+            try
+            {
+                jumpList.Apply();
+            }
+            catch (Exception ex)
+            {
+                // 次の更新で、同じ内容でもやり直せるようにする。
+                _lastSignature = null;
+                DiagnosticLog.Write(ex);
+            }
         }
     }
 

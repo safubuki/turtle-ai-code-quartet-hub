@@ -96,6 +96,7 @@ if (group is null or "ui")
 {
 AiOrbitGlowTests.Run(failures);
 AiDoneFireflyTests.Run(failures);
+ClickStallTests.Run(failures);
 await PublishStopPanelTests.RunAsync(failures);
 await LaunchPresentationTests.RunAsync(failures);
 MinimizeAnimationTests.Run(failures);
@@ -141,6 +142,7 @@ Console.WriteLine($"AI の作業通知の解析・修復のチェックに合格
 Console.WriteLine($"VS Code の GitHub Copilot をフックなしで表示する機能のチェックに合格しました ({CopilotActivityWatcherTests.Count}/{CopilotActivityWatcherTests.Count})。");
 Console.WriteLine($"AI 作業中 LED 周回エフェクトのチェックに合格しました ({AiOrbitGlowTests.Count}/{AiOrbitGlowTests.Count})。");
 Console.WriteLine($"AI 完了ホタル点滅・IDE/CLI 枠切り抜きのチェックに合格しました ({AiDoneFireflyTests.Count}/{AiDoneFireflyTests.Count})。");
+Console.WriteLine($"クリックした瞬間に光の動きが止まらないことのチェックに合格しました ({ClickStallTests.Count}/{ClickStallTests.Count})。");
 Console.WriteLine($"配布ビルド前のアプリ自動終了チェックに合格しました ({PublishStopPanelTests.Count}/{PublishStopPanelTests.Count})。");
 Console.WriteLine($"起動演出・ステルス起動・一斉表示のチェックに合格しました ({LaunchPresentationTests.Count}/{LaunchPresentationTests.Count})。");
 Console.WriteLine($"最小化のタスクバー吸い込み演出のチェックに合格しました ({MinimizeAnimationTests.Count}/{MinimizeAnimationTests.Count})。");

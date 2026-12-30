@@ -60,6 +60,20 @@ public sealed class FocusNameOverlay
         ? new WindowInteropHelper(_window).Handle
         : IntPtr.Zero;
 
+    // 最初の表示だけは窓・文字・影・アニメーションの準備で UI スレッドが 0.2 秒ほど止まり、カードを押した瞬間に
+    // 光の周回や点滅が固まる。起動後の手が空いたときに、本番と同じ表示を一度通して済ませておく。
+    // 描画される前に同じ呼び出しの中で閉じ、カードも不透明度 0 のままなので、画面には何も見えない。
+    public void WarmUp()
+    {
+        if (_window is not null)
+        {
+            return;
+        }
+
+        Show("パネル A", "Quartet", "VS Code", monitorIndex: 0);
+        HideImmediate();
+    }
+
     // スロット名（パネルD）・タイトル・アプリ名の 3 行を、monitorIndex（GetSlotMonitorIndex の
     // 正規化済みインデックス）の作業領域中央へ出す。極小表示などで avoidRectScreenPx が指定され、
     // 同じディスプレイ上に重なる場合は被らないよう下側（下に空きが無ければ上側）へ配置する。

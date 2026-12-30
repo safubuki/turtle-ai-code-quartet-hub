@@ -229,6 +229,13 @@ public partial class MainWindow : Window
             ScheduleUnusedUserDataReclaim();
             StartTitleBarIndicators();
             WarmUpTaskbarButtonLocator();
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                if (!_refreshCancellation.IsCancellationRequested)
+                {
+                    _focusNameOverlay.WarmUp();
+                }
+            }));
         };
     }
 
@@ -7181,6 +7188,7 @@ public partial class MainWindow : Window
     // 強参照しておかないと GC 後にフックが黙って外れ、DPI 補正や移動中判定が
     // ある時点から効かなくなる。フィールドに保持して寿命をウィンドウと揃える。
     private HwndSourceHook? _panelWindowProcHookKeepAlive;
+    private readonly CaptionDragStarter _captionDragStarter = new();
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -7255,6 +7263,14 @@ public partial class MainWindow : Window
         const int SC_MINIMIZE = 0xF020;
         // 最小化中のパネルが元の位置へ戻される直前に届く（タスクバーのクリック・Alt+Tab など、どの経路の復元でも来る）。
         const int WM_WINDOWPOSCHANGING = 0x0046;
+
+        // タイトルバーを押しただけで UI スレッドが 0.5 秒止まり、光の周回や点滅が固まるのを防ぐ。
+        if (_captionDragStarter.TryHandle(hwnd, msg, wParam, lParam))
+        {
+            SuppressFocusedSlotReassertForPanelInput();
+            handled = true;
+            return IntPtr.Zero;
+        }
 
         switch (msg)
         {
